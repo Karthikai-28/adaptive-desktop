@@ -215,6 +215,17 @@ limit, `agy` (the Antigravity CLI, logged in to the Google account with AI Pro);
 both. For answers with neither cloud, run LOOM's backend (`local-ai/app/backend`, port 8765); without
 it the hub asks Ollama directly (`fallback_model`, LOOM's `default_chat`) and says so under the answer.
 
+**OpenJarvis (optional).** [OpenJarvis](https://github.com/open-jarvis/OpenJarvis) (Stanford Hazy
+Research, Apache-2.0) is a local-first agent framework on Ollama. Mario can use it as one more answer
+on this laptop: install it (its own installer: `curl -fsSL https://open-jarvis.github.io/OpenJarvis/install.sh | bash`),
+run `jarvis serve` (its OpenAI-compatible server; `-a <agent>` picks the agent, e.g. `orchestrator`
+for tools), and set `"openjarvis_url": "http://127.0.0.1:8000"` (and optionally `"openjarvis_model"`)
+in `mario.json`. Then it answers after LOOM and before Ollama when neither cloud does, and
+**"Ask Jarvis …"** sends a question straight to it. Only a loopback URL is accepted (the desktop
+context never leaves the laptop); `OPENJARVIS_API_KEY`, if set, is sent as a bearer token. Its
+endpoint shapes are as its docs describe an OpenAI-compatible server (`POST /v1/chat/completions`,
+`GET /v1/models`); checked against a stand-in server, not yet against a real `jarvis serve`.
+
 ## Talking to Mario
 
 **Super+J** brings Mario up over whatever you are doing: the orb, at the centre of the screen, and
@@ -396,8 +407,8 @@ The hub is a user service that starts at boot (lingering is on), before anyone l
      not reset, or Claude itself says so), or does not answer: `agy -p` in plan mode, sandboxed, the
      tier's Gemini model. A limit Claude reports is remembered until the time it names (else 15
      minutes), so later questions go straight to Gemini.
-   - **The laptop**: LOOM (`POST /api/chat`, one session per hub run), else Ollama, only when neither
-     cloud answers.
+   - **The laptop**: LOOM (`POST /api/chat`, one session per hub run), else OpenJarvis if set up,
+     else Ollama, only when neither cloud answers. "Ask Jarvis …" goes to OpenJarvis directly.
    The answer says who answered and, under it, why the ones before were skipped. No API key reaches
    either CLI, so both stay on the subscriptions.
 3. **Hand-off**: a request to change code (a dev verb plus a repo name or code word, not phrased

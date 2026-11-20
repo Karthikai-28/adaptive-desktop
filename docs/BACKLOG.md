@@ -1495,6 +1495,34 @@ Guide: docs/AGENT_OFFICE.md, "The two views". Milestone 3 of the Agent Office up
 - 🔬 Live: both views in the operator's browser while agents work; the phone's Team and Work tabs
   (install the APK: `scripts/build-link-app.sh --install`).
 
+## Milestone 28 — Kinect fitness: form, points, muscle map, a program; Mario and OpenJarvis (2026-11-20)
+
+Guide: docs/KINECT_MOTION.md, "Form, points and the muscle map". From the research: Xbox Fitness
+(points, multiplier, muscle view), Nike+ Kinect Training (goal, assessment, four-week plan,
+retest), open-source pose trainers (weighted form factors; FormCheck has no licence, so the idea
+was re-derived and no code copied), OpenJarvis (Apache-2.0).
+
+### Done (software, checked)
+
+- ✅ Per-repetition form: range, control, even, steady, technique (`form.py`); a fault caps the score.
+- ✅ Points with a clean-repetition multiplier, for repetitions and holds; on the cards, over each head, in
+  the summary and the history.
+- ✅ Muscle map: live in a session, per workout in the summary, per week in History with what was missed
+  and exercises that fit here (`muscles.py`, `static/musclemap.js`).
+- ✅ Four-week program from a goal and your own fitness check, swaps for exercises that do not fit, a
+  retest at the end; Fitness → Program and Home's Today card; schema version 3 (`program.py`).
+- ✅ Mario: start my workout, let's do 20 squats, pause / resume / next / stop, how did I train this week.
+- ✅ Mario: OpenJarvis as an optional local engine (after LOOM, before Ollama) and "Ask Jarvis …".
+- ✅ Checks: `verify-kinect-motion.py` (form, points, muscle map, program, the new API),
+  `verify-mario-commands.py`, `verify-mario.py` (OpenJarvis against a stand-in server),
+  `verify-kinect-app.py` (the window on a virtual display); screenshots of a demo program session.
+
+### Still to do
+
+- 🔬 Live: the form factors against a person (do clean squats score clean, bounced ones lose control?),
+  the multiplier's feel, a full program week.
+- 🔬 OpenJarvis: install it and run `jarvis serve`, then check its real reply shape against Mario.
+
 ## Immediate next work
 
 0. ROS 2 panel: `./scripts/sync-shell.sh`, restart the shell, open the

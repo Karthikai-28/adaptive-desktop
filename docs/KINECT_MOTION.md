@@ -162,6 +162,46 @@ camera saw, so a set started mid-movement (or interrupted by lost tracking) does
 second half, and that sit-to-stand can start seated (the standing hip height comes from the leg's
 own length until the person has stood).
 
+### Form, points and the muscle map (2026-11-20)
+
+From how the Kinect fitness products and open-source pose trainers do it (Xbox Fitness's points,
+multiplier and muscle view; Nike+ Kinect Training's goal, assessment and four-week plan; the
+weighted form factors of open-source trainers such as FormCheck, re-derived here, no code copied:
+it has no licence):
+
+- **Form per repetition** (`form.py`): up to five factors, each 0-100, from the samples seen
+  during that repetition: *range* (peak depth; just touching the full depth is 80, a little past it
+  100), *control* (no bounce or hitch inside the repetition, and for slow exercises not quicker
+  than `tempo_min`), *even* (the left/right difference that persists through the repetition, as
+  a share of the movement's range, so noise cancels), *steady* (the body's centre not drifting
+  sideways), *technique* (each coaching fault costs 25 and caps the score: a repetition with a
+  fault is never clean). A factor that was not measured is left out, never guessed. On synthetic
+  movement: clean squats 100 on every factor; 3 cm of joint noise still >= 90 for even and steady;
+  squats under a second score control under 30 and none are clean.
+- **Points**: 10 x form / 100 a repetition, times a multiplier for clean repetitions in a row
+  (x2 after 3, x3 after 6, x4 after 10; back to x1 on one that is not clean). Holds earn by the
+  second, with the multiplier while still. Shown on each player's card ("+12 x2" pops over their
+  head) and in the summary; kept with the set.
+- **Muscle map** (`muscles.py`, `static/musclemap.js`): each exercise's muscles (first = main
+  mover) light a front and a back figure by the repetitions counted: live in the session, for the
+  workout in the summary, and for the week in History with what was not worked and exercises that
+  would (only ones that fit where the Kinect is). It is what the exercises train, scaled by what
+  was counted; not measured muscle activity (that needs EMG), and the page says so.
+- **Program** (`program.py`, Fitness → Program, Home's *Today* card): choose a goal (*Get
+  stronger*, *Burn and get lean*, *Move better*) and get four weeks of three sessions. Targets are
+  scaled from your own last fitness check (20 sit-to-stands in 30 s start squats at 16; without a
+  check the standard targets, and the page says so), grow each week (x1.0, 1.1, 1.2, 1.25), and the
+  last session is the fitness check again, compared with your start. An exercise that does not fit
+  where the Kinect is now is swapped for one that trains the same area, or left out. Which sessions
+  are done is read from the history (`sessions.plan` = `program:<id>:<n>`), schema version 3.
+- **Mario**: "Start my workout" (the next program session, or a quick workout), "Let's do 20 squats",
+  "Pause / Resume the workout", "Next exercise", "Stop the workout", "How did I train this week?"
+  ([MARIO_COMMANDS.md](MARIO_COMMANDS.md)).
+
+Not taken from them: heart rate from the camera (Xbox One's Kinect 2 read it from skin colour with a
+1080p camera; the Kinect v1's 640x480 picture at 2-4 m is not enough to claim it), and population
+norms for the check (none are claimed).
+
 ## Games
 
 Wall Dodge (walls with real cut-outs rush down each player's lane; seen from behind your own
@@ -225,9 +265,10 @@ was replaced. Real accuracy on the Kinect, with its noise, is part of the live a
 ## History
 
 Results only, on this computer (`~/.local/share/adaptive-desktop/fitness.db`, mode 600): people,
-equipment, workouts and sets (with each repetition's range and tempo), fitness checks, game scores,
+equipment, workouts and sets (with each repetition's range, tempo and form factors, and the set's
+points), programs, fitness checks, game scores,
 how well the Kinect saw each person per activity, and the list of saved scans. Older files are
-migrated in place (schema version 2), keeping everything. History shows movement summaries (form,
+migrated in place (schema version 3), keeping everything. History shows the week's muscle map, the program's progress, movement summaries (form,
 range of motion, tempo, left/right per exercise over four weeks) and tracking quality by activity.
 Delete one workout, one person's history (they and their weights stay), forget a person entirely,
 or delete everyone's history; deleted rows are gone from the file too (VACUUM).

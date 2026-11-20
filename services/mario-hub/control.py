@@ -21,6 +21,8 @@ import commands
 
 REPO = Path(__file__).resolve().parents[2]
 HUB = "http://127.0.0.1:8792"
+MOTION = "http://127.0.0.1:8793"          # Kinect Motion: workouts, programs, history
+HOLDS = ("plank", "wallsit", "balance", "reach")   # timed in seconds, not counted
 SHELL = ["gdbus", "call", "--session", "-d", "org.gnome.Shell", "-o", "/org/adaptive/Shell"]
 CAST = str(REPO / "scripts" / "adaptive-cast-launch.sh")
 AIR = str(REPO / "scripts" / "adaptive-air.sh")
@@ -251,6 +253,121 @@ class Control:
 
     def _post(self, name, value):
         return self.http("POST", f"{HUB}/api/{name}", {"value": value}, timeout=3)
+
+    # ---------------------------------------------------------------- Kinect fitness
+    def _motion(self, start=True):
+        """Kinect Motion's live state, starting the service if asked; None if it does not answer."""
+        state = self.http("GET", MOTION + "/api/state", timeout=1)
+        if isinstance(state, dict) or not start:
+            return state if isinstance(state, dict) else None
+        self.sh(["systemctl", "--user", "start", "kinect-motion.service"])
+        for _ in range(40):
+            state = self.http("GET", MOTION + "/api/state", timeout=1)
+            if isinstance(state, dict):
+                return state
+            time.sleep(0.15)
+        return None
+
+    def _trainee(self):
+        """Who a spoken workout is for: the person with a program under way, else the first person.
+        (user, program) or (None, None)."""
+        users = self.http("GET", MOTION + "/api/users", timeout=3)
+        if not isinstance(users, list) or not users:
+            return None, None
+        first = None
+        for u in users:
+            r = self.http("GET", f"{MOTION}/api/program?user={u['id']}", timeout=3)
+            prog = (r or {}).get("program") if isinstance(r, dict) else None
+            if prog and not prog["progress"]["complete"]:
+                return u, prog
+            first = first or (u, prog)
+        return first
+
+    def _fitness_app(self):
+        self.sh(["python3", KINECT_APP, "fitness"], wait=False)
+
+    def do_fitness_workout(self):
+        if self._motion() is None:
+            return self.said("Kinect Motion isn't running. Install it with ./install.sh --only motion.", False)
+        self._fitness_app()
+        user, prog = self._trainee()
+        if user and prog:
+            r = self.http("POST", MOTION + "/api/program", {"user": user["id"], "action": "start"}, timeout=5)
+            if isinstance(r, dict) and r.get("ok"):
+                sess = prog["sessions"][prog["progress"]["next"]]
+                what = ("the fitness check again, to see how far you've come" if sess["kind"] == "check"
+                        else sess.get("summary") or "")
+                return self.said(f"{sess['label']} of {prog['name']} for {user['name']}: {what}. "
+                                 "Stand in front of the TV.")
+        r = self.http("POST", MOTION + "/api/workout", {"action": "start", "mode": "plan", "plan": "quick"}, timeout=5)
+        if not (isinstance(r, dict) and r.get("ok")):
+            return self.said("The workout didn't start: is anyone in front of the Kinect?", False)
+        tip = "" if (user and prog) else " For a plan made for you, choose a goal in Fitness, Program."
+        return self.said("Starting a quick workout: squats, jumping jacks, curls, high knees and a plank." + tip)
+
+    def do_fitness_exercise(self, exercise, target=None):
+        if self._motion() is None:
+            return self.said("Kinect Motion isn't running. Install it with ./install.sh --only motion.", False)
+        self._fitness_app()
+        body = {"action": "start", "mode": "free", "exercise": exercise}
+        if target:
+            body["target"] = max(1, min(500, int(target)))
+        r = self.http("POST", MOTION + "/api/workout", body, timeout=5)
+        if not (isinstance(r, dict) and r.get("ok")):
+            return self.said("That exercise didn't start.", False)
+        name = next((k for k, v in commands.EXERCISES.items() if v == exercise), exercise)
+        if exercise in HOLDS:
+            what = f"A {target} second {name.removeprefix('a ')}" if target else f"Timing your {name.removeprefix('a ')}"
+        else:
+            what = f"{target} {name}" if target else f"Counting your {name}"
+        return self.said(f"{what}. Go when the count reaches zero.")
+
+    def _workout(self, action, words):
+        state = self._motion(start=False)
+        if state is None or (state.get("workout") or {}).get("mode", "idle") == "idle":
+            return self.said("No workout is running.", False)
+        r = self.http("POST", MOTION + "/api/workout", {"action": action}, timeout=5)
+        return self.said(words, isinstance(r, dict) and bool(r.get("ok")))
+
+    def do_fitness_pause(self):
+        return self._workout("pause", "Paused. Say resume the workout when you're ready.")
+
+    def do_fitness_resume(self):
+        return self._workout("resume", "Carrying on.")
+
+    def do_fitness_next(self):
+        return self._workout("next", "Next exercise.")
+
+    def do_fitness_stop(self):
+        return self._workout("finish", "Workout finished. Your summary is on the TV.")
+
+    def do_fitness_week(self):
+        if self._motion() is None:
+            return self.said("Kinect Motion isn't running, so I can't see your training.", False)
+        user, prog = self._trainee()
+        if not user:
+            return self.said("Nobody is set up in Kinect Fitness yet: add yourself in its History section.", False)
+        h = self.http("GET", f"{MOTION}/api/history?user={user['id']}", timeout=5) or {}
+        m = self.http("GET", f"{MOTION}/api/muscles?user={user['id']}&days=7", timeout=5) or {}
+        t = h.get("totals") or {}
+        if not t.get("sessions"):
+            line = f"No Kinect workouts for {user['name']} this week yet."
+        else:
+            names = m.get("names") or {}
+            line = (f"This week, {user['name']}: {t['sessions']} workout{'s' if t['sessions'] != 1 else ''}, "
+                    f"{t.get('reps', 0)} repetitions, {t.get('minutes', 0)} minutes moving.")
+            if m.get("top"):
+                line += " Most work on " + ", ".join(names.get(r, r).lower() for r in m["top"]) + "."
+            missed = [names.get(r, r).lower() for r in (m.get("rested") or [])][:3]
+            if missed:
+                line += f" Nothing yet for {', '.join(missed)}"
+                line += f": try {m['suggest_names'][0].lower()}." if m.get("suggest_names") else "."
+            if t.get("streak", 0) > 1:
+                line += f" That's a {t['streak']} day streak."
+        if prog:
+            p = prog["progress"]
+            line += f" {prog['name']}: week {p['week']} of {prog['weeks']}, {p['done']} of {p['total']} sessions done."
+        return self.said(line)
 
     def do_kinect_tilt(self, to=None, by=None):
         status, problem = self._kinect_ready()

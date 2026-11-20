@@ -45,6 +45,18 @@ def check_sheet():
 
 PHRASES = {
     "hey mario how tall am i": "kinect.height",
+    "start my workout": "fitness.workout",
+    "hey mario let's work out": "fitness.workout",
+    "start today's workout": "fitness.workout",
+    "let's do twenty squats": "fitness.exercise",
+    "count my bicep curls": "fitness.exercise",
+    "start jumping jacks": "fitness.exercise",
+    "pause the workout": "fitness.pause",
+    "skip this exercise": "fitness.next",
+    "I'm done working out": "fitness.stop",
+    "what muscles did I work this week": "fitness.week",
+    "how is my training going": "fitness.week",
+    "pause": "media",
     "Mario, what's my height?": "kinect.height",
     "can you measure me": "kinect.height",
     "how far away am I from the screen": "kinect.distance",
@@ -173,6 +185,7 @@ class World:
     def __init__(self, hub=True, kinect="streaming", webcam_device="/dev/video11"):
         self.ran, self.posted, self.opened = [], [], []
         self.hub, self.kinect, self.webcam_device = hub, kinect, webcam_device
+        self.workout_mode, self.program = "idle", None
 
     def sh(self, argv, wait=True, timeout=10):
         self.ran.append(list(argv))
@@ -183,6 +196,8 @@ class World:
         return 0, ""
 
     def http(self, method, url, body=None, timeout=5):
+        if ":8793/" in url:
+            return self.motion(method, url, body)
         if not self.hub:
             return None
         if url.endswith("/api/status"):
@@ -197,6 +212,27 @@ class World:
         if method == "POST":
             self.posted.append((url.rsplit("/", 1)[-1], body["value"]))
             return {"ok": True}
+        return None
+
+    def motion(self, method, url, body):
+        """A stand-in for Kinect Motion: one person, with or without a program."""
+        if not self.hub:
+            return None
+        path = url.split(":8793", 1)[1]
+        if method == "POST":
+            self.posted.append((path, body))
+            return {"ok": True}
+        if path == "/api/state":
+            return {"workout": {"mode": self.workout_mode}}
+        if path == "/api/users":
+            return [{"id": 1, "name": "Karthi"}]
+        if path.startswith("/api/program"):
+            return {"program": self.program}
+        if path.startswith("/api/history"):
+            return {"totals": {"sessions": 3, "reps": 104, "minutes": 21, "streak": 2}}
+        if path.startswith("/api/muscles"):
+            return {"top": ["quads", "core"], "rested": ["chest", "biceps"], "suggest_names": ["Punches"],
+                    "names": {"quads": "Thighs (front)", "core": "Core", "chest": "Chest", "biceps": "Biceps"}}
         return None
 
     def control(self):
@@ -270,6 +306,38 @@ def check_control():
     check("what can I say: the cheat sheet opens", w.opened[-1] == control.CHEATSHEET_URL and r["ok"], w.opened)
     r = say(World(hub=False), "take a 3d snapshot")
     check("no Kinect hub: says what to install", not r["ok"] and "install-air" in r["answer"], r)
+    # Kinect fitness
+    w = World()
+    r = say(w, "start my workout")
+    check("start my workout without a program: a quick workout, and how to get a program",
+          w.posted[-1] == ("/api/workout", {"action": "start", "mode": "plan", "plan": "quick"})
+          and "Program" in r["answer"] and any("fitness" in c for c in w.ran[-1]), (r, w.posted))
+    w.program = {"name": "Get stronger", "weeks": 4,
+                 "progress": {"next": 4, "complete": False, "week": 2, "done": 4, "total": 12},
+                 "sessions": [{"label": f"Week {1 + i // 3} · Session {1 + i % 3}", "kind": "workout",
+                               "summary": "Squat 14 · Plank 30 s"} for i in range(12)]}
+    r = say(w, "let's work out")
+    check("let's work out with a program: its next session starts, for its owner",
+          w.posted[-1] == ("/api/program", {"user": 1, "action": "start"}) and "Week 2 · Session 2" in r["answer"], r)
+    r = say(w, "let's do 20 squats")
+    check("let's do 20 squats: one exercise with that target",
+          w.posted[-1][1] == {"action": "start", "mode": "free", "exercise": "squat", "target": 20}
+          and r["answer"].startswith("20 squats"), r)
+    r = say(w, "start a plank")
+    check("a plank is timed, not counted", "Timing your plank" in r["answer"], r)
+    r = say(w, "pause the workout")
+    check("pause with nothing running: says so", not r["ok"] and "No workout" in r["answer"], r)
+    w.workout_mode = "plan"
+    say(w, "pause the workout")
+    check("pause the workout", w.posted[-1] == ("/api/workout", {"action": "pause"}), w.posted[-1])
+    say(w, "stop the workout")
+    check("stop the workout finishes it (and keeps what was done)", w.posted[-1] == ("/api/workout", {"action": "finish"}))
+    r = say(w, "how did I train this week")
+    check("how did I train: workouts, reps, muscles worked and missed, the program",
+          "3 workouts" in r["answer"] and "thighs (front)" in r["answer"] and "chest" in r["answer"]
+          and "punches" in r["answer"] and "week 2 of 4" in r["answer"], r)
+    r = say(World(hub=False), "start my workout")
+    check("Kinect Motion not answering: says how to install it", not r["ok"] and "install" in r["answer"], r)
     names = {i for _, items in commands.CHEATSHEET for _, i, _ in items if i}
     names |= {intent for intent, _, _ in commands.RULES}
     missing = [n for n in sorted(names)

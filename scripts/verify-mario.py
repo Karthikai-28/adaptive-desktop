@@ -410,6 +410,61 @@ def test_engines(cfg):
           "10:00 Stand-up" in ctx and "main@gmail.com: 3 unread" in ctx and "Asha: Lunch" in ctx and "ship it" in ctx, ctx)
 
 
+def test_openjarvis(cfg):
+    """OpenJarvis, optional: off by default, loopback only, asked like an OpenAI-style server."""
+    print("OpenJarvis (optional, on this laptop)")
+    import http.server
+    import threading
+    import hub as hub_mod
+    check("off until openjarvis_url is set; only a loopback address is accepted",
+          engines.jarvis_url(cfg) is None and engines.jarvis_url({"openjarvis_url": "http://example.com:8000"}) is None
+          and engines.jarvis_url({"openjarvis_url": "http://127.0.0.1:8000/"}) == "http://127.0.0.1:8000")
+    check("\"Ask Jarvis ...\" is a question for it; talk about Jarvis is not",
+          engines.jarvis_question("Ask Jarvis, summarise my day") == "summarise my day"
+          and engines.jarvis_question("mario ask jarvis hi") == "hi" and engines.jarvis_question("tell me about jarvis") is None)
+    seen = {}
+
+    class Fake(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def _send(self, obj):
+            raw = json.dumps(obj).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def do_GET(self):
+            self._send({"object": "list", "data": [{"id": "qwen3:8b", "object": "model"}]})
+
+        def do_POST(self):
+            seen["path"] = self.path
+            seen["body"] = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            self._send({"choices": [{"message": {"role": "assistant", "content": "Hello from OpenJarvis"}}]})
+
+    srv = http.server.HTTPServer(("127.0.0.1", 0), Fake)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        hub = hub_mod.Hub({**cfg, "openjarvis_url": f"http://127.0.0.1:{srv.server_port}",
+                           "loom_url": "http://127.0.0.1:9", "ollama_url": "http://127.0.0.1:9"}, schedule={})
+        r = hub.ask_jarvis("hi")
+        check("asks /v1/chat/completions with the model the server lists, and Mario's system prompt",
+              r.get("answer") == "Hello from OpenJarvis" and r["via"] == "OpenJarvis" and seen["path"] == "/v1/chat/completions"
+              and seen["body"]["model"] == "qwen3:8b" and seen["body"]["messages"][0]["role"] == "system", (r, seen))
+        r = hub.ask_local("hi")
+        check("LOOM down: OpenJarvis answers before Ollama, and says LOOM's memory was not used",
+              r.get("via") == "OpenJarvis" and "LOOM" in r.get("note", ""), r)
+        r = asyncio.run(hub.ask("Ask Jarvis what's up"))
+        check("\"Ask Jarvis ...\" goes straight to it", r.get("route") == "answer" and r.get("via") == "OpenJarvis"
+              and seen["body"]["messages"][1]["content"] == "what's up", r)
+    finally:
+        srv.shutdown()
+    off = hub_mod.Hub(cfg, schedule={}).ask_jarvis("hi")
+    check("not set up: says how", not off.get("answer") and "jarvis serve" in off.get("error", ""), off)
+
+
 async def test_answer(cfg):
     print("Claude first, Gemini at Claude's limit")
     import hub as hub_mod
@@ -1164,6 +1219,7 @@ def main():
         try:
             import aiohttp  # noqa: F401
             asyncio.run(test_answer(cfg))
+            test_openjarvis(cfg)
             asyncio.run(test_hub(cfg))
             asyncio.run(test_tile_endpoints(cfg, work))
             asyncio.run(test_after_boot(cfg))

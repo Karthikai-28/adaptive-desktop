@@ -546,7 +546,10 @@ def make_app(svc):
         uid = int(request.query.get("user", "0") or 0)
         days = max(1, min(60, int(request.query.get("days", "7") or 7)))
         sets = svc.store.recent_sets(uid, days) if uid else []
-        return web.json_response({"days": days, **muscles.week_map(sets, exercises.CATALOG, fits_here())})
+        wk = muscles.week_map(sets, exercises.CATALOG, fits_here())
+        wk["names"] = {r: muscles.NAMES[r] for r in muscles.REGIONS}
+        wk["suggest_names"] = [exercises.CATALOG[k].name for k in wk["suggest"]]
+        return web.json_response({"days": days, **wk})
 
     async def coverage(request):
         if request.method == "POST":
