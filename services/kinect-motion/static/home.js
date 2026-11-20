@@ -30,6 +30,7 @@
           <div class="count"><b id="h-play">0</b><span>playing</span></div></div></div></div>
       <div class="tiles">${TILES.map(([k, n, d]) => `<button class="tile" data-go="${k}"><svg class="glyph" viewBox="0 0 24 24">${ICONS[k]}</svg><b>${n}</b><span>${d}</span></button>`).join("")}</div>
       <div class="card fitcard" id="h-fit"><div class="skeleton"></div></div>
+      <div class="card today" id="h-today" hidden></div>
     </div>`;
     scene = K.scene(el.querySelector("#h-stage"), { decorate: label });
     el.addEventListener("click", (e) => {
@@ -41,6 +42,39 @@
     });
     timer = setInterval(update, 400);
     update();
+    today(el.querySelector("#h-today")).catch(() => {});
+  }
+
+  // Today: the next session of your program (the person last chosen for it), one press away.
+  async function today(el) {
+    const users = await K.users();
+    if (!users.length) return;
+    let uid = K.local.get("program.user", users[0].id);
+    if (!users.some((u) => u.id === uid)) uid = users[0].id;
+    const r = await K.api(`/api/program?user=${uid}`);
+    const p = r.program, u = users.find((x) => x.id === uid);
+    el.hidden = false;
+    if (!p) {
+      el.innerHTML = `<div class="row"><h2 style="margin:0">Your program</h2></div><p class="soft">Four weeks made for ${K.esc(u.name)} from a goal and the fitness check.</p>
+        <div class="row" style="margin-top:10px"><button class="btn small primary" data-program>Choose a goal</button></div>`;
+    } else if (p.progress.complete) {
+      el.innerHTML = `<h2>${K.esc(p.name)}: complete</h2><p class="soft">All ${p.progress.total} sessions done. Choose a new goal to keep going.</p>
+        <div class="row" style="margin-top:10px"><button class="btn small primary" data-program>New goal</button></div>`;
+    } else {
+      const n = p.sessions[p.progress.next];
+      el.innerHTML = `<div class="row"><h2 style="margin:0">Today for ${K.esc(u.name)}</h2><span class="spacer"></span><span class="muted">${K.esc(n.label)}</span></div>
+        <p class="soft">${n.kind === "check" ? "The fitness check again: see how far you have come." : K.esc(n.summary)} · about ${n.minutes} min</p>
+        <div class="bar-fit"><i style="width:${Math.round(100 * p.progress.share)}%"></i></div>
+        <div class="row" style="margin-top:10px"><button class="btn primary" data-pstart="${uid}">Start</button><button class="btn small" data-program>The program</button></div>`;
+    }
+    el.onclick = async (e) => {
+      if (e.target.closest("[data-program]")) { K.local.set("fitness.tab", "program"); K.go("fitness"); }
+      const st = e.target.closest("[data-pstart]");
+      if (st) {
+        try { await K.api("/api/program", { user: +st.dataset.pstart, action: "start" }); K.sound("select"); K.go("fitness"); }
+        catch (err) { K.toast(err.message, "warn"); }
+      }
+    };
   }
 
   function label(ctx, W, H, people, r) {
