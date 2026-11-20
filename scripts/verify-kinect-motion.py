@@ -11,6 +11,7 @@ import importlib.util
 import math
 import shutil
 import subprocess
+import time
 import sys
 from pathlib import Path
 
@@ -26,7 +27,10 @@ import calibration  # noqa: E402
 import engine  # noqa: E402
 import games  # noqa: E402
 import exercises as ex  # noqa: E402
+import form  # noqa: E402
+import muscles  # noqa: E402
 import pad  # noqa: E402
+import program  # noqa: E402
 import players  # noqa: E402
 import room  # noqa: E402
 import skeleton as sk  # noqa: E402
@@ -153,6 +157,91 @@ def check_exercises():
     check("standing is not a plank: no seconds, and a cue", tr.state()["held"] == 0)
     check("every exercise has a Compendium MET and a how-to",
           all(e["met"] > 0 and e["met_code"] and e["how"] for e in ex.describe()) and len(ex.describe()) == 14)
+
+
+def _squats(period, sway=0.0, bounce=False, seconds=12.5, fps=15):
+    """A tracker fed squats of a given pace; sway (m) moves the body sideways, bounce adds a hitch."""
+    tr = ex.Tracker("squat")
+    rng = np.random.default_rng(1)
+    for i in range(int(seconds * fps)):
+        t = i / fps
+        k = sy.wave(t, period)
+        if bounce and 0.35 < (t % period) / period < 0.65:
+            k -= 0.25 * abs(math.sin(2 * math.pi * 6 * t / period))
+        J = sy.figure(knee=178 - 90 * k, lean=3 + 29 * k, feet=0.1 + 0.06 * k,
+                      x=sway * math.sin(math.pi * t / period))
+        tr.step(sy.body(J, t, rng=rng))
+    return tr.state()
+
+
+def check_form():
+    print("Form factors, points, the muscle map, the program (form.py, muscles.py, program.py)")
+    tr, _ = run("squat", "squat", 12.5)
+    s = tr.state()
+    check("clean squats: every factor measured and full, points with a multiplier",
+          s["factors_avg"] == {k: 100 for k in form.WEIGHTS} and s["multiplier"] == 2 and s["points"] > 50, s)
+    tr, _ = run("squat", "squat", 12.5, noise=0.03)
+    check("3 cm of noise is not read as uneven or unsteady (>= 90)",
+          tr.state()["factors_avg"]["even"] >= 90 and tr.state()["factors_avg"]["steady"] >= 90, tr.state())
+    fast = _squats(0.9, seconds=6)
+    check("squats in under a second: control falls and none are clean",
+          fast["factors_avg"]["control"] < 30 and fast["good"] == 0 and fast["multiplier"] == 1, fast)
+    sway = _squats(2.4, sway=0.15)
+    check("drifting sideways lowers 'steady'", sway["factors_avg"]["steady"] < 90, sway)
+    tr, _ = run("squat-lean", "squat", 7.7)
+    check("a coaching fault caps the rep below clean: no combo",
+          all(r["score"] < form.CLEAN for r in tr.history) and tr.state()["combo"] == 0, tr.state())
+    check("a factor that was not measured is left out of the score",
+          form.score({"range": 100, "technique": 100, "even": None}) == 100 and form.score({}) is None)
+    check("reversals: a clean repetition has one, a hitch adds more",
+          form.reversals(list(np.linspace(0, 1, 15)) + list(np.linspace(1, 0, 15))) == 1 and
+          form.reversals(list(np.linspace(0, 1, 12)) + list(np.linspace(1, .6, 5)) + list(np.linspace(.6, .95, 5))
+                         + list(np.linspace(.95, 0, 12))) == 3)
+    pts = form.Points()
+    for f in (100,) * 6 + (60,):
+        pts.rep(f)
+    check("points: x2 after 3 clean reps, x3 after 6, back to x1 after an unclean one",
+          pts.best_combo == 6 and pts.multiplier == 1 and pts.total == 10 * 2 + 20 * 3 + 30 + 6, pts.state())
+    hold = ex.Tracker("balance")
+    for i in range(int(6 * 15)):
+        J = sy.figure()
+        J[sk.R_ANK] += np.array([0, 0.15, 0])
+        hold.step(sy.body(J, i / 15, noise=0.004))
+    check("holds earn points by the second, more when still", hold.state()["points"] >= 12, hold.state())
+    # the muscle map
+    w = muscles.weights(ex.CATALOG["squat"].muscles)
+    check("muscle map: the main mover counts fully, helpers less",
+          w["quads"] == 1.0 and 0 < w["glutes"] < 1 and "biceps" not in w, w)
+    m = muscles.session_map([{"exercise": "squat", "reps": 40}, {"exercise": "plank", "held": 30}], ex.CATALOG)
+    check("a session lights what it worked: 40 squats fill the thighs, a plank the core",
+          m["heat"]["quads"] == 1.0 and m["heat"]["core"] > 0.4 and m["heat"]["biceps"] == 0 and m["top"][0] == "quads", m)
+    wk = muscles.week_map([{"exercise": "squat", "reps": 30}], ex.CATALOG, fits={"curl": False})
+    check("the week names what was not worked and suggests only exercises that fit",
+          "biceps" in wk["rested"] and "curl" not in wk["suggest"] and "quads" not in wk["rested"]
+          and wk["suggest"], wk)
+    check("every exercise's muscles are on the figure",
+          all(muscles.weights(e.muscles) for e in ex.CATALOG.values()))
+    # the program
+    names = {k: e.name for k, e in ex.CATALOG.items()}
+    p0 = program.build("strength", None, None, training.plan("check"), names)
+    strong = program.build("strength", {"chair": {"reps": 20}, "jack": {"reps": 40}}, None,
+                           training.plan("check"), names)
+    first = lambda p, key: next(s["target"] for s in p["sessions"][0]["plan"]["steps"] if s["exercise"] == key)  # noqa: E731
+    check("program: 12 sessions over 4 weeks, ending with the fitness check again",
+          len(p0["sessions"]) == 12 and p0["sessions"][-1]["kind"] == "check" and not p0["measured"], p0["basis"])
+    check("targets scale from your own check: 20 sit-to-stands start squats at 16, the standard at 10",
+          first(strong, "squat") == 16 and first(p0, "squat") == 10 and strong["measured"])
+    w1 = first(p0, "squat")
+    w3 = next(s["target"] for s in p0["sessions"][6]["plan"]["steps"] if s["exercise"] == "squat")
+    check("each week builds (week 3 squats 20% more)", w3 == round(w1 * 1.2), (w1, w3))
+    fit = program.build("lean", None, {"jack": False, "knees": True, "punch": True}, None, names)
+    used = {s["exercise"] for x in fit["sessions"] for s in x["plan"]["steps"]}
+    check("an exercise that does not fit is swapped for one that trains the same", "jack" not in used and
+          fit["swapped"].get("jack") == "knees", fit["swapped"])
+    pr = program.progress(p0, {0, 1, 2})
+    check("progress: three done is week 2, session 4 next", pr["next"] == 3 and pr["week"] == 2 and pr["done"] == 3, pr)
+    check("a program session's tag round-trips", program.parse_tag(program.tag(7, 11)) == (7, 11)
+          and program.parse_tag("free") is None)
 
 
 def check_gestures():
@@ -302,9 +391,10 @@ def check_training():
     db.close()
     s = store.Store(old)
     tables = {r[0] for r in s.db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    check("an older history file is migrated in place: its people and sets kept, games / quality / scans added",
-          s.migrated == [2] and s.users()[0]["name"] == "Old" and
-          s.db.execute("SELECT reps FROM sets").fetchone()[0] == 12 and {"games", "quality", "scans"} <= tables,
+    check("an older history file is migrated in place: its people and sets kept, games / quality / scans / programs added",
+          s.migrated == [2, 3] and s.users()[0]["name"] == "Old" and
+          s.db.execute("SELECT reps FROM sets").fetchone()[0] == 12 and
+          {"games", "quality", "scans", "programs"} <= tables,
           (s.migrated, tables))
     s2 = store.Store(old)
     check("... once: opening it again changes nothing", s2.migrated == [])
@@ -829,6 +919,30 @@ def check_server():
             out["game-bad"] = r.status
             r = await client.post("/api/game", json={"action": "stop"})
             out["game-stop"] = (r.status, svc.engine.game)
+            r = await client.post("/api/workout", json={"action": "finish"})
+            r = await client.post("/api/program", json={"user": uid, "action": "start"})
+            out["program-none"] = r.status
+            r = await client.post("/api/program", json={"user": uid, "goal": "strength"})
+            prog = (await r.json())["program"]
+            out["program"] = (r.status, len(prog["sessions"]), prog["progress"]["next"])
+            r = await client.post("/api/program", json={"user": uid, "goal": "yoga"})
+            out["program-bad"] = r.status
+            r = await client.post("/api/program", json={"user": uid, "action": "start"})
+            w = svc.engine.workout
+            out["program-start"] = (r.status, w.mode, w.tag, len(w.plan["steps"]))
+            # a finished program session is counted as done
+            sid = svc.store.start_session(uid, w.tag)
+            svc.store.add_set(sid, {"exercise": "squat", "reps": 10})
+            svc.store.end_session(sid)
+            w.finish(time.time())
+            r = await client.get(f"/api/program?user={uid}")
+            out["program-next"] = (await r.json())["program"]["progress"]["next"]
+            r = await client.get(f"/api/muscles?user={uid}")
+            mw = await r.json()
+            out["muscles"] = (r.status, mw["heat"]["quads"] > 0, "biceps" in mw["rested"])
+            r = await client.get("/api/catalog")
+            cat = await r.json()
+            out["goals"] = [g["key"] for g in cat["goals"]]
             r = await client.post("/api/forget", json={"user": uid})
             out["forget"] = r.status
             r = await client.get("/api/catalog")
@@ -855,6 +969,12 @@ def check_server():
     check("games start on the server (and only known ones), stop, and are listed with tutorials",
           out["game"] == (200, "walls") and out["game-bad"] == 400 and out["game-stop"] == (200, None)
           and out["games"] == ["walls", "pose", "race"], out)
+    check("program: refused without a goal, made for a known goal only, started as the next session",
+          out["program-none"] == 400 and out["program"] == (200, 12, 0) and out["program-bad"] == 400 and
+          out["program-start"][:3] == (200, "program", "program:1:0") and out["program-start"][3] >= 1, out)
+    check("a finished program session moves the program on", out["program-next"] == 1, out)
+    check("the week's muscle map comes from the history", out["muscles"] == (200, True, True), out)
+    check("the catalog lists the program goals", out["goals"] == ["strength", "lean", "move"], out)
     if shutil.which("node"):
         bad = []
         for js in sorted((MOTION / "static").glob("*.js")):
@@ -866,6 +986,7 @@ def check_server():
 def main():
     check_skeleton()
     check_exercises()
+    check_form()
     check_gestures()
     check_players()
     check_training()

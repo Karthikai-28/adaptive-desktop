@@ -37,7 +37,9 @@ sys.path.insert(0, str(HERE))
 
 import engine as enginelib  # noqa: E402
 import exercises  # noqa: E402
+import muscles  # noqa: E402
 import pad as padlib  # noqa: E402
+import program as programlib  # noqa: E402
 import store as storelib  # noqa: E402
 import training  # noqa: E402
 
@@ -388,6 +390,9 @@ def make_app(svc):
                                              "steps": [{"exercise": e, "target": n} for e, n in p["steps"]]}
                                             for k, p in training.PLANS.items()],
                                   "check": training.plan("check"), "retest_days": training.RETEST_DAYS,
+                                  "goals": [{"key": k, "name": g["name"], "about": g["about"]}
+                                            for k, g in programlib.GOALS.items()],
+                                  "regions": [{"key": r, "name": muscles.NAMES[r]} for r in muscles.REGIONS],
                                   "games": [{"key": g.key, "name": g.name, "tutorial": g.tutorial}
                                             for g in __import__("games").GAMES.values()]})
 
@@ -473,6 +478,75 @@ def make_app(svc):
         uid = int(request.query.get("user", "0") or 0)
         return web.json_response({"sessions": svc.store.history(uid), "totals": svc.store.totals(uid),
                                   "checks": svc.store.checks(uid)})
+
+    def fits_here():
+        sp = svc.snapshot.get("space") or {}
+        acts = sp.get("activities") or []
+        return {a["activity"]: bool(a.get("fits")) for a in acts} if acts else None
+
+    def program_view(uid):
+        prog = svc.store.program(uid) if uid else None
+        if not prog:
+            return None
+        return {**prog, "progress": programlib.progress(prog, svc.store.program_done(prog["id"]))}
+
+    async def program(request):
+        """A person's four-week program: GET ?user=; POST {user, goal} makes one,
+        {user, action: start [, n]} starts its next (or n-th) session, {user, action: end} ends it."""
+        if request.method == "GET":
+            uid = int(request.query.get("user", "0") or 0)
+            checks = svc.store.checks(uid) if uid else []
+            return web.json_response({"program": program_view(uid),
+                                      "last_check": checks[0]["at"] if checks else None})
+        b = await body(request)
+        uid = int(b.get("user") or 0)
+        if not uid or not svc.store.user(uid):
+            raise web.HTTPBadRequest(text="Choose who the program is for")
+        if b.get("goal"):
+            checks = svc.store.checks(uid)
+            try:
+                built = programlib.build(b["goal"], checks[0]["results"] if checks else None, fits_here(),
+                                         training.plan("check"),
+                                         {k: e.name for k, e in exercises.CATALOG.items()})
+            except ValueError as err:
+                raise web.HTTPBadRequest(text=str(err))
+            svc.store.add_program(uid, b["goal"], built)
+            return web.json_response({"program": program_view(uid)})
+        prog = program_view(uid)
+        if not prog:
+            raise web.HTTPBadRequest(text="No program yet: choose a goal first")
+        if b.get("action") == "end":
+            svc.store.end_program(prog["id"])
+            return web.json_response({"ok": True})
+        if b.get("action") != "start":
+            raise web.HTTPBadRequest(text="goal, or action: start or end")
+        n = b.get("n", prog["progress"]["next"])
+        if n is None or not 0 <= int(n) < len(prog["sessions"]):
+            raise web.HTTPBadRequest(text="The program is complete: choose a new goal")
+        sess = prog["sessions"][int(n)]
+        now = time.time()
+        with svc.lock:
+            svc.engine.join_everyone(now)
+            w = svc.engine.workout
+            for p in svc.engine.roster.players:        # the program's owner is the first player
+                if p.profile is None and not any(v == uid for v in w.users.values()):
+                    p.profile = uid
+                    w.users[p.slot] = uid
+                    break
+            tag = programlib.tag(prog["id"], int(n))
+            if sess["kind"] == "check":
+                w.start("check", now, tag=tag, tag_user=uid)
+            else:
+                w.start("program", now, plan=sess["plan"], tag=tag, tag_user=uid)
+        return web.json_response({"ok": True, "session": sess["label"]})
+
+    async def muscle_week(request):
+        """The muscle map of a person's last `days` (7): heat per region, what was not worked,
+        and exercises that would (only ones that fit here)."""
+        uid = int(request.query.get("user", "0") or 0)
+        days = max(1, min(60, int(request.query.get("days", "7") or 7)))
+        sets = svc.store.recent_sets(uid, days) if uid else []
+        return web.json_response({"days": days, **muscles.week_map(sets, exercises.CATALOG, fits_here())})
 
     async def coverage(request):
         if request.method == "POST":
@@ -748,6 +822,8 @@ def make_app(svc):
     app.router.add_get("/api/catalog", catalog)
     app.router.add_get("/api/state", state)
     app.router.add_post("/api/workout", workout)
+    app.router.add_route("*", "/api/program", program)
+    app.router.add_get("/api/muscles", muscle_week)
     app.router.add_post("/api/player", player)
     app.router.add_route("*", "/api/users", users)
     app.router.add_route("*", "/api/users/{uid}", user)
