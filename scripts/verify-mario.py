@@ -461,6 +461,15 @@ def test_openjarvis(cfg):
               and seen["body"]["messages"][1]["content"] == "what's up", r)
     finally:
         srv.shutdown()
+    check("\"Jarvis ...\" alone is an ordinary question while OpenJarvis is not set up; \"ask Jarvis\" is explicit",
+          engines.jarvis_explicit("Ask Jarvis what's up") and engines.jarvis_explicit("mario, ask jarvis hi")
+          and not engines.jarvis_explicit("Jarvis from Iron Man, who voiced him?"))
+    off_hub = hub_mod.Hub(cfg, schedule={})
+    off_hub.answer = lambda text, spoken=False: {"answer": "ordinary", "via": "Claude"}
+    r = asyncio.run(off_hub.ask("Jarvis from Iron Man, who voiced him?"))
+    check("... and is answered as usual", r.get("answer") == "ordinary", r)
+    r = asyncio.run(off_hub.ask("ask jarvis what's up"))
+    check("... while \"ask Jarvis\" says how to set it up", "jarvis serve" in r.get("error", ""), r)
     off = hub_mod.Hub(cfg, schedule={}).ask_jarvis("hi")
     check("not set up: says how", not off.get("answer") and "jarvis serve" in off.get("error", ""), off)
 

@@ -524,6 +524,9 @@ def make_app(svc):
         if n is None or not 0 <= int(n) < len(prog["sessions"]):
             raise web.HTTPBadRequest(text="The program is complete: choose a new goal")
         sess = prog["sessions"][int(n)]
+        if not sess["plan"]["steps"]:
+            raise web.HTTPBadRequest(text="Nothing in this session fits where the Kinect is now: "
+                                          "Settings → Where things fit, or choose a new goal here")
         now = time.time()
         with svc.lock:
             svc.engine.join_everyone(now)

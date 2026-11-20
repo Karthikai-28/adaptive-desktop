@@ -30,6 +30,7 @@
     }
     let uid = K.local.get("program.user", users[0].id);
     if (!users.some((u) => u.id === uid)) uid = users[0].id;
+    el.dataset.uid = uid;                 // the person shown is the person a goal is made for
     const r = await K.api(`/api/program?user=${uid}`);
     const who = `<select id="f-puser">${users.map((u) => `<option value="${u.id}" ${u.id === uid ? "selected" : ""}>${K.esc(u.name)}</option>`).join("")}</select>`;
     const p = r.program;
@@ -349,7 +350,7 @@
       if (t.dataset.tabCheck !== undefined) { ev.preventDefault(); tab = "check"; chooseView(); }
       if (t.dataset.goHistory !== undefined) K.go("history");
       if (t.dataset.goal) {
-        try { await K.api("/api/program", { user: K.local.get("program.user", (await K.users())[0].id), goal: t.dataset.goal }); K.sound("select"); }
+        try { await K.api("/api/program", { user: +root.querySelector("#f-program").dataset.uid, goal: t.dataset.goal }); K.sound("select"); }
         catch (err) { K.toast(err.message, "warn"); }
         const pe = root.querySelector("#f-program"); if (pe) pe.dataset.newGoal = "0";
         programPane();

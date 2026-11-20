@@ -927,6 +927,15 @@ def check_server():
             out["program"] = (r.status, len(prog["sessions"]), prog["progress"]["next"])
             r = await client.post("/api/program", json={"user": uid, "goal": "yoga"})
             out["program-bad"] = r.status
+            # a session where nothing fits where the Kinect is: refused with the reason, no crash
+            prog_now = svc.store.program(uid)
+            empty = {**prog_now, "sessions": [{**prog_now["sessions"][0], "plan": {**prog_now["sessions"][0]["plan"], "steps": []}}]
+                     + prog_now["sessions"][1:]}
+            svc.store.db.execute("UPDATE programs SET details = ? WHERE id = ?",
+                                 (__import__("json").dumps({k: v for k, v in empty.items() if k not in ("id", "created")}), prog_now["id"]))
+            r = await client.post("/api/program", json={"user": uid, "action": "start"})
+            out["program-empty"] = (r.status, "fits" in await r.text())
+            r = await client.post("/api/program", json={"user": uid, "goal": "strength"})
             r = await client.post("/api/program", json={"user": uid, "action": "start"})
             w = svc.engine.workout
             out["program-start"] = (r.status, w.mode, w.tag, len(w.plan["steps"]))
@@ -971,8 +980,10 @@ def check_server():
           and out["games"] == ["walls", "pose", "race"], out)
     check("program: refused without a goal, made for a known goal only, started as the next session",
           out["program-none"] == 400 and out["program"] == (200, 12, 0) and out["program-bad"] == 400 and
-          out["program-start"][:3] == (200, "program", "program:1:0") and out["program-start"][3] >= 1, out)
+          out["program-start"][:2] == (200, "program") and out["program-start"][2].startswith("program:")
+          and out["program-start"][2].endswith(":0") and out["program-start"][3] >= 1, out)
     check("a finished program session moves the program on", out["program-next"] == 1, out)
+    check("a session where nothing fits here is refused with the reason (no crash)", out["program-empty"] == (400, True), out)
     check("the week's muscle map comes from the history", out["muscles"] == (200, True, True), out)
     check("the catalog lists the program goals", out["goals"] == ["strength", "lean", "move"], out)
     if shutil.which("node"):

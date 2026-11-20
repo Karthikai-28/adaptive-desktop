@@ -121,6 +121,11 @@ def jarvis_question(text):
     return m.group(1).strip() if m and m.group(1).strip() else None
 
 
+def jarvis_explicit(text):
+    """"Ask Jarvis ..." said in so many words (not just a sentence starting with "Jarvis")."""
+    return bool(re.match(r"^(?:(?:hey )?mario[,:]?\s+)?ask\s+(?:open ?)?jarvis\b", str(text or "").strip(), re.I))
+
+
 def jarvis_url(cfg):
     """OpenJarvis's base URL when it is set up and on this laptop, else None."""
     url = str(cfg.get("openjarvis_url") or "").rstrip("/")

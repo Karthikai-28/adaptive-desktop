@@ -367,7 +367,9 @@ class Hub:
         if command is not None:
             return command
         question = engines.jarvis_question(text)
-        if question:                     # "Ask Jarvis ...": straight to OpenJarvis, if you run it
+        # "Ask Jarvis ..." always means OpenJarvis (and says how to set it up); a sentence that only
+        # starts with "Jarvis" goes there only when it is set up, else it is an ordinary question
+        if question and (engines.jarvis_url(self.cfg) or engines.jarvis_explicit(text)):
             await self.set_presence("thinking", "OpenJarvis")
             try:
                 result = await asyncio.to_thread(self.ask_jarvis, question)
