@@ -44,7 +44,7 @@ jobs:
             xdotool xclip curl python3-pip gir1.2-gstreamer-1.0 \
             gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-x \
             zsh gir1.2-soup-2.4 gir1.2-gudev-1.0 python3-numpy python3-opencv libsecret-tools fonts-inter \
-            xfwm4 x11-utils xauth wmctrl python3-tk python3-venv
+            xfwm4 x11-utils xauth wmctrl python3-tk python3-venv libnotify-bin
       - name: What Adaptive Link imports
         run: |
           pip install --user aiohttp cryptography pillow
@@ -56,3 +56,9 @@ jobs:
           .local/air-venv/bin/pip install -r kinect/kinect-v1-ubuntu-scanner/requirements-ubuntu.txt
       - name: All checks, including the sandboxes
         run: scripts/verify-all.sh
+      # TEMPORARY (PR #1): the full output of the two checks verify-all cuts to 40 lines.
+      - name: Diagnostics (temporary)
+        if: failure()
+        run: |
+          scripts/verify-shell-nested.sh --extra scripts/verify-screen-text-nested.sh --extra scripts/verify-ros-nested.sh --extra scripts/verify-window-glass-nested.sh --extra scripts/verify-air-nested.sh 2>&1 | grep -E '^(OK|FAIL|SKIP)' || true
+          xvfb-run -a -s "-screen 0 1920x1200x24" /usr/bin/python3 scripts/verify-kinect-app.py || true
