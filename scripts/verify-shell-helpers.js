@@ -175,4 +175,6 @@ check(U.resolveAdaptiveDir("/home/u", null, LIVE, "relative/path") === "/home/u/
 check(U.resolveAdaptiveDir("/home/u", null, LIVE, "") === "/home/u/adaptive-desktop", "adaptive dir: an empty record is ignored");
 
 check(U.isDropdownWindow("gnome-terminal", "gnome-terminal-server", null, 1234, 1234), "dropdown: matches spawned pid on Wayland");
-check(!U.isDropdownWindow("gnome-terminal", "gnome-terminal-server", null, 5678, 1234), "dropdown: rejects other terminal pid on Wayland");
+check(!U.isDropdownWindow("terminator", "Terminator", null, 5678, 1234), "dropdown: rejects another Terminator's pid on Wayland");
+check(U.isDropdownWindow("gnome-terminal", "gnome-terminal-server", null, 5678, 1234), "dropdown: gnome-terminal's window has the server's pid, so the class decides");
+check(!U.isDropdownWindow("gnome-terminal", "firefox", null, 5678, 1234), "dropdown: another app with another pid is never adopted");

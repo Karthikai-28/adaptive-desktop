@@ -326,10 +326,16 @@ function isDropdownWindow(kind, wmClass, role, winPid = 0, targetPid = 0) {
         return true;
     if (role)
         return false;
-    if (targetPid && winPid)
-        return winPid === targetPid;
+    const ownsWindows = ['kterm-terminal', 'terminator'].includes(kind);
+    if (targetPid && winPid && winPid === targetPid)
+        return true;
+    // Terminator draws its own windows, so another pid is another terminal.
+    // gnome-terminal only asks gnome-terminal-server for a window and exits:
+    // the window never carries the pid we started, and the class has to do.
+    if (ownsWindows && targetPid && winPid)
+        return false;
     const name = String(wmClass || '').toLowerCase();
-    return ['kterm-terminal', 'terminator'].includes(kind) ? name.includes('terminator') : name.includes('gnome-terminal');
+    return ownsWindows ? name.includes('terminator') : name.includes('gnome-terminal');
 }
 
 // Across the top of the work area: full width, a fraction of its height.
