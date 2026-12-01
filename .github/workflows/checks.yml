@@ -56,10 +56,3 @@ jobs:
           .local/air-venv/bin/pip install -r kinect/kinect-v1-ubuntu-scanner/requirements-ubuntu.txt
       - name: All checks, including the sandboxes
         run: scripts/verify-all.sh
-      # TEMPORARY (PR #1): the full output of the checks verify-all cuts to 40 lines.
-      - name: Diagnostics (temporary)
-        if: failure()
-        run: |
-          scripts/verify-shell-nested.sh --extra scripts/verify-screen-text-nested.sh --extra scripts/verify-ros-nested.sh --extra scripts/verify-window-glass-nested.sh --extra scripts/verify-air-nested.sh 2>&1 | grep -E '^(OK|FAIL|SKIP)' || true
-          python3 scripts/verify-link.py 2>&1 | grep -E '^(OK|FAIL|SKIP)' || true
-          .local/air-venv/bin/python scripts/verify-kinect-scan.py 2>&1 | grep -E 'FAIL|stopped at once' || true
