@@ -1053,14 +1053,14 @@ def link_base(gtk3):
     return True
 
 
-def has_base():
-    """Whether the committed sheet imports Yaru: the form every machine with Yaru produces."""
-    return BASE_RESOURCE.exists() or not (THEME / "gtk-3.0" / "gtk.css").exists()
-
-
 def outputs(tokens):
-    """{path: text}, for scripts/build-tokens.py (which writes and checks them)."""
-    css = render(tokens, has_base())
+    """{path: text}, for scripts/build-tokens.py (which writes and checks them).
+
+    The sheet always imports Yaru, whether or not this machine has it: a
+    generated file must come out the same everywhere, or the check fails on
+    any machine without Yaru (CI). Where the bundle is missing, link() skips
+    the symlink and GTK passes over the import it cannot resolve."""
+    css = render(tokens, with_base=True)
     gtk3 = THEME / "gtk-3.0"
     # GTK loads gtk.css for the theme and gtk-dark.css for its dark variant.
     # Adaptive is dark either way, so both get the same sheet.
