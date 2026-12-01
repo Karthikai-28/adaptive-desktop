@@ -24,6 +24,7 @@ import bodygestures
 import calibration
 import exercises
 import games as gameslib
+import muscles
 import pad as padlib
 import players as playerslib
 import room as roomlib
@@ -39,7 +40,8 @@ DEFAULT_SPACE = 2.0    # m of floor in front of the Kinect, unless motion.json s
 
 class Workout:
     """What everyone is doing. Modes: idle, free (one exercise, open-ended), plan (a workout's
-    steps with rests), challenge (most reps in a time), check (the fitness check, timed steps)."""
+    steps with rests), program (one session of a person's program: a plan made for them),
+    challenge (most reps in a time), check (the fitness check, timed steps)."""
 
     def __init__(self, store=None):
         self.store = store
@@ -59,16 +61,20 @@ class Workout:
         self.users = {}             # slot -> user id (profile)
         self.held_by = None         # "you" (pressed pause) or "tracking" (nobody seen)
         self.on_start = self.on_finish = None    # the engine's tracking-quality recorder
+        self.tag = self.tag_user = None   # a program session: written as its plan, for its owner
 
     # -- control
 
-    def start(self, mode, now, exercise=None, plan=None, seconds=None, target=None):
+    def start(self, mode, now, exercise=None, plan=None, seconds=None, target=None, tag=None, tag_user=None):
         self.finish(now)
         if self.on_start:
             self.on_start(now)
         self.mode = mode
+        self.tag, self.tag_user = tag, tag_user
         self.results, self.check_results = [], {}
-        if mode == "free" or mode == "challenge":
+        if isinstance(plan, dict):                       # a program session, made for someone
+            self.plan = plan
+        elif mode == "free" or mode == "challenge":
             self.plan = {"name": exercises.CATALOG[exercise].name, "rest": 0,
                          "steps": [{"exercise": exercise, "target": target, "seconds": seconds, "label": None}]}
         else:
@@ -129,13 +135,18 @@ class Workout:
                         out.append({"type": "check-compare", "slot": slot,
                                     "compare": training.compare(res, before[0]["results"])})
         if self.mode != "idle":
-            done = {"type": "workout-done", "results": self.results}
+            done = {"type": "workout-done", "results": self.results,
+                    "muscles": muscles.session_map(self.results, exercises.CATALOG),
+                    "points": {slot: sum(r.get("points") or 0 for r in self.results if r["slot"] == slot)
+                               for slot in {r["slot"] for r in self.results}},
+                    "program": self.tag}
             if self.on_finish:
                 done["quality"] = self.on_finish(now, dict(self.sessions), dict(self.users), None)
             out.append(done)
         self.sessions = {}
         self.mode, self.phase, self.plan, self.trackers = "idle", "idle", None, {}
         self.paused_at, self.held_by = None, None
+        self.tag = self.tag_user = None
         return out
 
     # -- per frame
@@ -198,7 +209,8 @@ class Workout:
                    "form": s.get("form"), "held": s.get("held"), "load_kg": kg_load, "load_source": source,
                    "volume": training.volume(s["reps"], kg_load, hands) if ex.kind != "hold" else None,
                    "kcal": training.kcal(ex.met[0], user and user.get("kg"), seconds),
-                   "seconds": round(seconds, 1)}
+                   "seconds": round(seconds, 1), "points": s.get("points", 0),
+                   "best_combo": s.get("best_combo", 0), "factors": s.get("factors_avg") or {}}
             if rec["kcal"] is not None:
                 rec["kcal"] = round(rec["kcal"], 1)
             if self.mode == "check" and step:
@@ -207,7 +219,8 @@ class Workout:
             if self.store and uid:
                 sid = self.sessions.get(slot)
                 if not sid:
-                    sid = self.sessions[slot] = self.store.start_session(uid, self.mode)
+                    tag = self.tag if (self.tag and uid == self.tag_user) else self.mode
+                    sid = self.sessions[slot] = self.store.start_session(uid, tag)
                 prev = self.store.last_sets(uid, ex.key)
                 self.store.add_set(sid, s, kg_load, source, rec["volume"], rec["kcal"], seconds)
                 if ex.kind != "hold":
@@ -237,10 +250,13 @@ class Workout:
         steps = [{"exercise": s["exercise"], "name": exercises.CATALOG[s["exercise"]].name,
                   "target": s.get("target"), "seconds": s.get("seconds"), "label": s.get("label")}
                  for s in self.plan["steps"]]
+        so_far = self.results + [{"exercise": self.exercise, "reps": t.reps, "held": t.hold_time}
+                                 for t in self.trackers.values()]
         ex = exercises.CATALOG[self.exercise]
         return {"mode": self.mode, "phase": self.phase, "paused": self.paused_at is not None,
                 "held_by": self.held_by,
                 "plan": self.plan["name"], "index": self.index, "steps": steps,
+                "program": self.tag, "muscles": muscles.session_map(so_far, exercises.CATALOG)["heat"],
                 "exercise": self.exercise, "name": ex.name, "how": ex.how, "kind": ex.kind,
                 "target": self.target, "seconds": self.seconds,
                 "left": None if left is None else round(max(0.0, left), 1), "players": per}

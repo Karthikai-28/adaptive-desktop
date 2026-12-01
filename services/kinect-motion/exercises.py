@@ -19,13 +19,13 @@ from collections import deque
 
 import numpy as np
 
+import form
 import skeleton as sk
 from skeleton import (L_ANK, L_HIP, L_KNEE, L_SH, L_WR, R_ANK, R_HIP, R_KNEE, R_SH, R_WR,
                       L_EL, R_EL)
 
 EVIDENCE = 0.55        # below this the joints are too unsure to count or coach
 CUE_FRAMES = 3         # a fault must show on this many frames of a rep before it is said
-CUE_PENALTY = 15       # points off a rep's form score per fault
 
 
 # ------------------------------------------------------------------ the repetition machine
@@ -130,8 +130,14 @@ class Exercise:
     target = 10                      # reps, or seconds for a hold
     how = ""
     partial_cue = "Go the full range"
-    bilateral = None                 # (left signal, right signal) for an asymmetry figure
+    tempo_min = None                 # s: the least a controlled repetition takes (None: fast)
+    pair_span = None                 # |work - rest| in pair() units, when they are not signal()'s
     muscles = ()
+
+    def pair(self, b):
+        """(left, right) of the signal for exercises done with both sides at once, else None:
+        the form score's evenness."""
+        return None
 
     def signal(self, b, side=None):
         raise NotImplementedError
@@ -156,9 +162,13 @@ class Squat(Exercise):
     how = "Feet shoulder-width apart, sit back until your thighs are level, stand up tall."
     partial_cue = "Go a little deeper"
     muscles = ("quads", "glutes", "hamstrings", "core")
+    tempo_min = 1.2
 
     def signal(self, b, side=None):
         return _mean(b.knee("left"), b.knee("right"))
+
+    def pair(self, b):
+        return b.knee("left"), b.knee("right")
 
     def cues(self, b, ctx):
         out = []
@@ -188,6 +198,7 @@ class Lunge(Exercise):
     how = "Step forward, lower until both knees bend to about a right angle, push back. Alternate legs."
     partial_cue = "Drop your back knee lower"
     muscles = ("quads", "glutes", "hamstrings")
+    tempo_min = 1.2
 
     def signal(self, b, side=None):
         k = [v for v in (b.knee("left"), b.knee("right")) if v is not None]
@@ -217,6 +228,9 @@ class JumpingJack(Exercise):
 
     def signal(self, b, side=None):
         return _mean(b.abduction("left"), b.abduction("right"))
+
+    def pair(self, b):
+        return b.abduction("left"), b.abduction("right")
 
     def cues(self, b, ctx):
         aw, hw = b.width(L_ANK, R_ANK), b.width(L_HIP, R_HIP)
@@ -249,6 +263,7 @@ class Curl(Exercise):
     how = "Elbows by your sides, curl the weights up to your shoulders, lower slowly."
     partial_cue = "Curl all the way up"
     muscles = ("biceps", "forearms")
+    tempo_min = 1.0
 
     def signal(self, b, side=None):
         return b.elbow(side)
@@ -278,9 +293,13 @@ class Press(Exercise):
     how = "Hands at shoulder height, press straight up overhead, lower back to your shoulders."
     partial_cue = "Press all the way up"
     muscles = ("shoulders", "triceps", "upper chest")
+    tempo_min = 1.0
 
     def signal(self, b, side=None):
         return _mean(_arm_height(b, "left"), _arm_height(b, "right"))
+
+    def pair(self, b):
+        return _arm_height(b, "left"), _arm_height(b, "right")
 
     def cues(self, b, ctx):
         out = []
@@ -302,9 +321,13 @@ class LateralRaise(Exercise):
     how = "Arms by your sides, raise them out to shoulder height, lower slowly."
     partial_cue = "Raise to shoulder height"
     muscles = ("shoulders",)
+    tempo_min = 1.0
 
     def signal(self, b, side=None):
         return _mean(b.abduction("left"), b.abduction("right"))
+
+    def pair(self, b):
+        return b.abduction("left"), b.abduction("right")
 
     def cues(self, b, ctx):
         out = []
@@ -326,6 +349,11 @@ class SitToStand(Exercise):
     how = "Sit on a chair, arms crossed, stand all the way up and sit back down."
     partial_cue = "Stand all the way up"
     muscles = ("quads", "glutes")
+    tempo_min = 1.2
+    pair_span = 90.0                       # knee angle, seated ~90 to standing ~180
+
+    def pair(self, b):
+        return b.knee("left"), b.knee("right")
 
     def signal(self, b, side=None):
         """Hip height as a share of this person's standing hip height (learnt, see Tracker)."""
@@ -480,6 +508,10 @@ class Tracker:
         self.last_cue = None
         self.peak_value = None
         self.asym = []
+        self.samples = {s: [] for s in self.ex.sides()}    # the repetition under way, per side
+        self.points = form.Points()
+        self.last_factors = None
+        self._held_whole = 0
 
     # -- standing reference (sit-to-stand, jumps)
 
@@ -534,10 +566,18 @@ class Tracker:
                     if n == CUE_FRAMES:
                         events.append({"type": "cue", "key": key, "say": words, "side": side})
             out = m.step(v, t)
+            if m.phase != "rest":
+                pr = self.ex.pair(b) if side is None else None
+                c = b.centre()
+                self.samples[side].append((t, m.depth(v), pr[0] if pr else None,
+                                           pr[1] if pr else None, None if c is None else float(c[0])))
+            elif out is None:
+                self.samples[side] = []
             if out is None:
                 continue
             kind, info = out
             if kind == "partial":
+                self.samples[side] = []
                 self.partials += 1
                 events.append({"type": "partial", "side": side, "say": self.ex.partial_cue,
                                "reach": round(info["peak"], 2)})
@@ -563,15 +603,27 @@ class Tracker:
             lead = self.ex.lead(b)
             if lead:
                 self.per_side[lead] += 1
-        score = max(0, 100 - CUE_PENALTY * len(faults))
-        if not faults:
+        time_s = info["t1"] - info["t0"]
+        span = self.ex.pair_span or abs(self.ex.work - self.ex.rest)
+        fs = form.factors(self.samples[side], info["peak"], len(faults), span,
+                          self.ex.tempo_min, time_s)
+        self.samples[side] = []
+        score = form.score(fs)
+        if score >= form.CLEAN:
             self.good += 1
-        rec = {"type": "rep", "n": self.reps, "side": side, "score": score,
-               "cues": [k for k, _ in faults], "say": faults[0][1] if faults else None,
+        got = self.points.rep(score)
+        self.last_factors = fs
+        say = faults[0][1] if faults else None
+        work_on = form.weakest(fs)
+        if say is None and work_on and work_on != "technique":
+            say = form.ADVICE[work_on]
+        rec = {"type": "rep", "n": self.reps, "side": side, "score": score, "factors": fs,
+               "points": got, "combo": self.points.combo, "multiplier": self.points.multiplier,
+               "cues": [k for k, _ in faults], "say": say,
                "rom": round(info["peak"], 2),
                "down_s": None if info["down"] is None else round(info["down"], 2),
                "up_s": None if info["up"] is None else round(info["up"], 2),
-               "time_s": round(info["t1"] - info["t0"], 2), "t1": info["t1"]}
+               "time_s": round(time_s, 2), "t1": info["t1"]}
         if isinstance(self.ex, SquatJump) and getattr(b, "stand_hip", None):
             # Jump height: how far above standing the hips went (peak of the signal, in metres).
             rec["jump_cm"] = round(100 * (self.ex.rest + info["peak"] * (self.ex.work - self.ex.rest)), 1)
@@ -588,6 +640,11 @@ class Tracker:
                 events.append({"type": "hold", "state": "start"})
             self.hold_time += dt
             self.hold_best = max(self.hold_best, b.t - self.hold_since)
+            sway = self.sway_cm()
+            self.points.hold(dt, sway)
+            if int(self.hold_time) > self._held_whole:
+                self._held_whole = int(self.hold_time)
+                self.points.held_second(sway)
             if c is not None:
                 self.sway.append(c)
             if isinstance(self.ex, Reach):
@@ -610,6 +667,7 @@ class Tracker:
             m.reset(disarm=True)
         for side in self.faults:
             self.faults[side] = {}
+            self.samples[side] = []
         self.hold_since = None
         self.last_t = None
 
@@ -638,8 +696,12 @@ class Tracker:
                        holding=self.hold_since is not None, sway_cm=self.sway_cm())
             if self.reach_best is not None:
                 out["reach_cm"] = round(100 * self.reach_best, 1)
+        out.update(self.points.state())
+        if self.last_factors:
+            out["factors"] = self.last_factors
         if self.history:
             out["form"] = round(sum(r["score"] for r in self.history) / len(self.history))
+            out["factors_avg"] = form.average(self.history)
             jumps = [r["jump_cm"] for r in self.history if r.get("jump_cm") is not None]
             if jumps:
                 out["jump_best_cm"] = max(jumps)

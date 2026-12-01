@@ -31,7 +31,8 @@
     const el = root.querySelector("#hi-main");
     if (!uid) { el.innerHTML = '<div class="empty"><b>No one yet</b>Add a person on the left, then choose them for a player in Fitness or Games.</div>'; return; }
     el.innerHTML = '<div class="skeleton" style="height:120px"></div><div class="skeleton" style="height:240px"></div>';
-    const [users, h, ins, cat] = await Promise.all([K.users(), K.api(`/api/history?user=${uid}`), K.api(`/api/insight?user=${uid}`), K.catalog()]);
+    const [users, h, ins, cat, mw, pg] = await Promise.all([K.users(), K.api(`/api/history?user=${uid}`), K.api(`/api/insight?user=${uid}`), K.catalog(),
+      K.api(`/api/muscles?user=${uid}&days=7`), K.api(`/api/program?user=${uid}`)]);
     const u = users.find((x) => x.id === uid) || {};
     const t = h.totals;
     const name = (k) => (cat.exercises.find((e) => e.key === k) || {}).name || K.activityName(k);
@@ -43,6 +44,16 @@
         <div class="stat"><b>${t.minutes}</b><span>minutes moving</span></div><div class="stat"><b>${u.kg ? `~${t.kcal}` : "–"}</b><span>kcal, estimated</span></div>
         <div class="stat"><b>${t.volume || "–"}</b><span>kg lifted</span></div><div class="stat"><b>${t.streak}</b><span>day streak</span></div></div>
         <p class="note">Calories are estimates (MET × body weight × time, 2024 Compendium), not measurements.</p></div>
+      <div class="cols">
+        <div class="card"><h2>Muscles this week</h2>${K.muscleMap(mw.heat)}
+          ${mw.rested.length && mw.rested.length < 12 ? `<p class="soft">Not worked this week: <b>${mw.rested.map((r) => K.esc(K.muscleNames[r] || r)).join(", ")}</b>.${mw.suggest.length ? ` Try ${mw.suggest.slice(0, 3).map((k) => `<a href="#/fitness/${k}">${K.esc(name(k))}</a>`).join(", ")}.` : ""}</p>` : ""}
+          <p class="note">What these exercises train, scaled by what was counted: not measured muscle activity.</p></div>
+        <div class="card"><h2>Program</h2>${pg.program ? `<p><b>${K.esc(pg.program.name)}</b> · ${pg.program.progress.complete ? "complete" : `week ${pg.program.progress.week} of ${pg.program.weeks}`}</p>
+          <div class="bar-fit"><i style="width:${Math.round(100 * pg.program.progress.share)}%"></i></div>
+          <p class="soft">${pg.program.progress.done} of ${pg.program.progress.total} sessions done. ${K.esc(pg.program.basis)}</p>`
+          : '<p class="muted">No program yet: Fitness → Program makes four weeks of workouts from a goal and your fitness check.</p>'}
+          <div class="row" style="margin-top:10px"><button class="btn small" data-to-program>${pg.program ? "Open" : "Choose a goal"}</button></div></div>
+      </div>
       <div class="cols">
         <div class="card"><h2>Movement, last 4 weeks</h2>${mv.length ? `<table class="grid"><tr><th>Exercise</th><th>Reps</th><th>Form</th><th>Range</th><th>Tempo</th><th>L / R</th></tr>
           ${mv.map(([k, m]) => `<tr><td>${K.esc(name(k))}</td><td>${m.reps}</td><td>${m.form ?? "–"}${m.form !== null ? "%" : ""}</td><td>${m.rom !== null ? `${Math.round(m.rom * 100)}%` : "–"}</td>
@@ -73,6 +84,7 @@
     const t = e.target.closest("button");
     if (!t) return;
     if (t.dataset.user) { uid = +t.dataset.user; people(); }
+    if (t.dataset.toProgram !== undefined) { K.local.set("program.user", uid); K.local.set("fitness.tab", "program"); K.go("fitness"); }
     if (t.id === "hi-add") {
       const name = root.querySelector("#hi-name").value.trim();
       if (!name) return;

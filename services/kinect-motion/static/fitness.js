@@ -6,8 +6,59 @@
 
 (() => {
   let root = null, scene = null, demo = null, pip = null, timer = null, offEvent = null;
-  let tab = "train", chosen = "squat", lastSec = null, cameraView = false, sets = [];
-  const cues = {}, flashes = {};
+  let tab = K.local.get("fitness.tab", "program"), chosen = "squat", lastSec = null, cameraView = false, sets = [];
+  let mmSig = "";
+  const cues = {}, flashes = {}, pops = {};
+  const FACTORS = [["range", "Range"], ["control", "Control"], ["even", "Even"], ["steady", "Steady"], ["technique", "Technique"]];
+
+  // Form factors as small bars (the last repetition's, or a set's average).
+  function factorBars(f) {
+    if (!f || !Object.keys(f).length) return "";
+    return `<div class="factors">${FACTORS.filter(([k]) => f[k] !== undefined && f[k] !== null).map(([k, n]) =>
+      `<span class="fb ${f[k] >= 80 ? "good" : f[k] >= 50 ? "mid" : "low"}" title="${n}: ${f[k]}"><i style="width:${f[k]}%"></i><em>${n}</em></span>`).join("")}</div>`;
+  }
+
+  // -- your program --------------------------------------------------------------------------
+  async function programPane() {
+    const el = root.querySelector("#f-program");
+    if (!el) return;
+    const [users, cat] = await Promise.all([K.users(), K.catalog()]);
+    if (!users.length) {
+      el.innerHTML = `<div class="card"><h2>Your program</h2><p class="soft">Four weeks of workouts made for you from a goal and your fitness check. Add yourself first, so your progress is kept.</p>
+        <div class="row" style="margin-top:14px"><button class="btn primary" data-go-history>Add a person</button></div></div>`;
+      return;
+    }
+    let uid = K.local.get("program.user", users[0].id);
+    if (!users.some((u) => u.id === uid)) uid = users[0].id;
+    el.dataset.uid = uid;                 // the person shown is the person a goal is made for
+    const r = await K.api(`/api/program?user=${uid}`);
+    const who = `<select id="f-puser">${users.map((u) => `<option value="${u.id}" ${u.id === uid ? "selected" : ""}>${K.esc(u.name)}</option>`).join("")}</select>`;
+    const p = r.program;
+    if (!p || el.dataset.newGoal === "1") {
+      el.innerHTML = `<div class="card"><div class="row"><h2 style="margin:0">Choose a goal</h2><span class="spacer"></span>${who}</div>
+        <p class="soft">Four weeks, three sessions a week, the targets growing each week, and the fitness check again at the end to compare with how you started.</p>
+        ${r.last_check ? `<p class="note">Targets are scaled from your fitness check of ${new Date(r.last_check * 1000).toLocaleDateString()}.</p>`
+          : `<p class="why">No fitness check yet: the program will use standard starting targets. <a href="#" data-tab-check>Take the check first</a> so they fit you.</p>`}
+        <div class="tiles goals" style="margin-top:14px">${cat.goals.map((g) => `<button class="tile" data-goal="${g.key}"><b>${K.esc(g.name)}</b><span>${K.esc(g.about)}</span></button>`).join("")}</div>
+        ${p ? `<div class="row" style="margin-top:12px"><button class="btn small" data-keep-goal>Keep my current program</button></div>` : ""}</div>`;
+      return;
+    }
+    const pr = p.progress, next = pr.next !== null ? p.sessions[pr.next] : null;
+    // The demonstration beside it shows how the next session starts.
+    const lead = next && next.plan.steps[0] && next.plan.steps[0].exercise;
+    if (lead && lead !== chosen) { chosen = lead; if (demo) demo.set(chosen); detail(); }
+    const grid = Array.from({ length: p.weeks }, (_, w) => `<div class="wk"><span class="muted">Week ${w + 1}</span>${p.sessions.filter((x) => x.week === w + 1).map((x) =>
+      `<i class="${x.n < pr.next || pr.complete ? "done" : x.n === pr.next ? "cur" : ""} ${x.kind === "check" ? "chk" : ""}" title="${K.esc(x.label)}${x.kind === "check" ? " · fitness check" : ""}"></i>`).join("")}</div>`).join("");
+    el.innerHTML = `<div class="card program"><div class="row"><h2 style="margin:0">${K.esc(p.name)}</h2><span class="spacer"></span>${who}</div>
+      <p class="soft">${pr.complete ? "Program complete: well done. Choose a new goal to keep going." : `Week ${pr.week} of ${p.weeks} · ${pr.done} of ${pr.total} sessions done`}</p>
+      <div class="bar-fit"><i style="width:${Math.round(100 * pr.share)}%"></i></div>
+      <div class="weeks">${grid}</div>
+      ${next ? `<div class="next"><small>${next.kind === "check" ? "Retest" : "Next"}</small><b>${K.esc(next.label)}</b>
+        <span class="soft">${next.kind === "check" ? "The fitness check again, compared with how you started" : K.esc(next.summary)} · about ${next.minutes} min</span>
+        <div class="row" style="margin-top:12px"><button class="btn primary big" data-pstart="${uid}">Start ${next.kind === "check" ? "the check" : "this session"}</button></div></div>` : ""}
+      <p class="note">${K.esc(p.basis)}${Object.keys(p.swapped || {}).length ? ` Swapped to fit your space: ${Object.entries(p.swapped).map(([a, b]) => `${K.esc(K.activityName(a))} → ${K.esc(K.activityName(b))}`).join(", ")}.` : ""}</p>
+      <div class="row"><button class="btn small" data-new-goal>New goal</button><button class="btn small danger" data-pend="${uid}">End program</button></div></div>`;
+  }
 
   // -- choosing ------------------------------------------------------------------------------
   function badge(key) {
@@ -21,6 +72,7 @@
     const exTile = (e) => `<button class="tile ${e.key === chosen ? "sel" : ""} ${K.fit(e.key) && !K.fit(e.key).fits ? "dim" : ""}" data-ex="${e.key}">
       ${badge(e.key)}<b>${K.esc(e.name)}</b><span>${e.kind === "hold" ? `Hold ${e.target} s` : `${e.target} reps`} · ${K.esc(e.muscles.slice(0, 2).join(", "))}</span></button>`;
     const panes = {
+      program: `<div id="f-program"><div class="skeleton" style="height:220px"></div></div>`,
       train: `<div class="tiles">${cat.exercises.map(exTile).join("")}</div>`,
       plans: `<div class="tiles" style="grid-template-columns:repeat(2,minmax(0,1fr))">${cat.plans.map((p) => {
         const miss = p.steps.filter((s) => K.fit(s.exercise) && !K.fit(s.exercise).fits);
@@ -35,7 +87,7 @@
         <div class="row" style="margin-top:14px"><button class="btn primary big" data-start="check">Start the check</button></div></div>`,
     };
     root.innerHTML = `<div class="choose">
-      <div class="left"><div class="subtabs">${[["train", "Train"], ["plans", "Workouts"], ["race", "Challenge"], ["check", "Check"]]
+      <div class="left"><div class="subtabs">${[["program", "Program"], ["train", "Train"], ["plans", "Workouts"], ["race", "Challenge"], ["check", "Check"]]
         .map(([k, n]) => `<button data-tab="${k}" class="${tab === k ? "on" : ""}">${n}</button>`).join("")}</div>
         <div class="scroll">${panes[tab]}</div></div>
       <div class="detail"><div class="stage" id="f-demo"><canvas></canvas><span class="label">Demonstration</span></div>
@@ -43,6 +95,7 @@
     if (demo) demo.stop();
     demo = K.demoPlayer(root.querySelector("#f-demo canvas"), chosen, { side: chosen === "plank" });
     detail();
+    if (tab === "program") programPane().catch((err) => K.toast(err.message, "warn"));
   }
 
   async function detail() {
@@ -89,10 +142,12 @@
         <div class="pip" id="f-pip" hidden><canvas></canvas><span id="f-pip-label">How it goes</span></div></div>
       <div class="players"><div class="card" style="padding:14px 16px"><div class="steps" id="f-steps"></div>
         <div class="row" style="margin-top:12px"><button class="btn" id="f-pause">Pause</button><button class="btn" id="f-next">Next</button>
-          <span class="spacer"></span><button class="btn small" id="f-cam">${cameraView ? "Figures" : "Camera"}</button><button class="btn danger" id="f-finish">Finish</button></div></div>
+          <span class="spacer"></span><button class="btn small" id="f-cam">${cameraView ? "Figures" : "Camera"}</button><button class="btn danger" id="f-finish">Finish</button></div>
+        <div id="f-mm"></div></div>
         <div id="f-cards" class="list"></div></div></div>`;
     scene = K.scene(root.querySelector("#f-stage"), { decorate: overHeads });
     pip = null;
+    mmSig = "";
     root.querySelector("#f-pause").onclick = () => K.api("/api/workout", { action: (K.live.state.workout || {}).paused ? "resume" : "pause" });
     root.querySelector("#f-next").onclick = () => K.api("/api/workout", { action: "next" });
     root.querySelector("#f-finish").onclick = () => K.api("/api/workout", { action: "finish" });
@@ -143,6 +198,15 @@
         K.ring(ctx, at[0], at[1], fresh ? 40 : 34, ps.kind === "hold" ? Math.min(1, ps.held / ps.target) : ps.progress, col,
           ps.kind === "hold" ? Math.floor(ps.held) : ps.reps, fresh);
       }
+      const pop = pops[p.slot];
+      if (pop && now - pop.at < 900) {
+        const k = (now - pop.at) / 900;
+        ctx.globalAlpha = 1 - k;
+        ctx.font = "800 26px Inter, system-ui"; ctx.textAlign = "center";
+        ctx.fillStyle = K.colour(pop.mult > 1 ? "yellow" : "ok");
+        ctx.fillText(`+${pop.pts}${pop.mult > 1 ? ` ×${pop.mult}` : ""}`, at[0] + 58, at[1] - 10 - 30 * k);
+        ctx.globalAlpha = 1;
+      }
       const c = cues[p.slot];
       if (c && now - c.at < 3200) {
         ctx.font = "750 24px Inter, system-ui"; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
@@ -157,6 +221,8 @@
     if (!root.querySelector("#f-name")) return;
     const cat = await K.catalog();
     K.$("#f-plan").textContent = w.steps.length > 1 ? `${w.plan} · ${w.index + 1} of ${w.steps.length}` : w.mode === "challenge" ? "Challenge" : w.mode === "check" ? "Fitness check" : "Training";
+    const sig = JSON.stringify(w.muscles || {});
+    if (sig !== mmSig) { mmSig = sig; K.$("#f-mm").innerHTML = `<h3>Working now</h3>${K.muscleMap(w.muscles, { small: true })}`; }
     K.$("#f-name").textContent = w.name;
     const clock = w.left !== null && w.left !== undefined ? Math.ceil(w.left) : w.target ? (w.kind === "hold" ? `${w.target} s` : `× ${w.target}`) : "";
     K.$("#f-clock").textContent = clock;
@@ -208,8 +274,9 @@
       if (s.sway_cm !== undefined && s.sway_cm !== null) meta.push(`sway <b>${s.sway_cm} cm</b>`);
       if (s.reach_cm !== undefined) meta.push(`hands <b>${s.reach_cm} cm</b> off the floor`);
       const cue = state ? `<div class="cue warn">${K.esc(state)}</div>` : c && now - c.at < 4000 ? `<div class="cue">${K.esc(c.text)}</div>` : `<div class="cue">${s.done ? "Done!" : ""}</div>`;
+      const pts = `<div class="pts"><b>${s.points || 0}</b> pts${s.multiplier > 1 ? ` <span class="mult">×${s.multiplier}</span>` : ""}${s.combo > 1 ? ` <span class="muted">${s.combo} clean in a row</span>` : ""}</div>`;
       return `<div class="pcard ${p.lost ? "lost" : ""}" style="--pc:${K.playerColour(p.slot)}"><canvas data-ring="${p.slot}" width="184" height="184"></canvas>
-        <div><div class="who">Player ${p.slot + 1}</div><div class="n">${big}</div><div class="meta">${meta.join(" · ")}</div>${cue}</div></div>`;
+        <div><div class="row"><div class="who">Player ${p.slot + 1}</div><span class="spacer"></span>${pts}</div><div class="n">${big}</div><div class="meta">${meta.join(" · ")}</div>${factorBars(s.factors)}${cue}</div></div>`;
     }).join("") || '<div class="card"><p class="soft">Step in front of the TV to play.</p></div>';
     for (const cv of root.querySelectorAll("[data-ring]")) {
       const s = (w.players || {})[cv.dataset.ring];
@@ -221,18 +288,28 @@
   function summary(e) {
     if (!sets.length) return;
     const q = e.quality || {};
-    const body = sets.map((s) => `<div class="item"><b>Player ${s.slot + 1} · ${K.esc(s.name)}</b>: ${s.held !== null && s.held !== undefined && !s.reps ? `${s.held} s held` : `${s.reps} reps`}${s.form !== null && s.form !== undefined ? `, form ${s.form}%` : ""}${s.load_kg ? `, ${s.load_kg} kg (${s.load_source})` : ""}${s.kcal ? `, about ${s.kcal} kcal` : ""}
-      ${s.next ? `<br><span class="soft">Next time: ${K.esc(s.next.say)}</span>` : ""}</div>`).join("");
+    const body = sets.map((s) => `<div class="item"><div class="row"><b>Player ${s.slot + 1} · ${K.esc(s.name)}</b><span class="spacer"></span>${s.points ? `<span class="pts"><b>${s.points}</b> pts</span>` : ""}</div>
+      ${s.held !== null && s.held !== undefined && !s.reps ? `${s.held} s held` : `${s.reps} reps`}${s.form !== null && s.form !== undefined ? `, form ${s.form}%` : ""}${s.best_combo > 2 ? `, ${s.best_combo} clean in a row` : ""}${s.load_kg ? `, ${s.load_kg} kg (${s.load_source})` : ""}${s.kcal ? `, about ${s.kcal} kcal` : ""}
+      ${factorBars(s.factors)}${s.next ? `<span class="soft">Next time: ${K.esc(s.next.say)}</span>` : ""}</div>`).join("");
+    const totals = Object.entries(e.points || {}).map(([slot, n]) => `<div class="stat"><b>${n}</b><span>Player ${+slot + 1} points</span></div>`).join("");
+    const heat = (e.muscles || {}).heat;
     const seen = Object.entries(q).map(([slot, x]) => `<div class="item">Player ${+slot + 1}: seen <b>${Math.round(100 * x.seen_share)}%</b> of the time${x.losses ? `, lost ${x.losses}×` : ""}${x.updates_per_s ? ` · ${x.updates_per_s} updates/s` : ""}${x.dark_share ? ` · ${Math.round(100 * x.dark_share)}% in infrared` : ""}</div>`).join("");
     K.sound("done");
-    K.modal(`<h1>Well done</h1><div class="list">${body}</div>${seen ? `<h3 style="margin-top:18px;color:var(--muted)">How well the Kinect saw you</h3><div class="list">${seen}</div>` : ""}
+    K.modal(`<h1>Well done</h1>${e.program ? `<p class="soft">Program session done: it counts towards your four weeks.</p>` : ""}
+      <div class="summary-top">${totals ? `<div class="stats">${totals}</div>` : ""}${heat ? K.muscleMap(heat) : ""}</div>
+      <p class="note">The muscle map shows what these exercises train, scaled by what was counted: not measured muscle activity.</p>
+      <div class="list">${body}</div>${seen ? `<h3 style="margin-top:18px;color:var(--muted)">How well the Kinect saw you</h3><div class="list">${seen}</div>` : ""}
       <div class="row" style="margin-top:20px"><button class="btn primary big" data-close>Done</button><button class="btn" data-close onclick="K.go('history')">History</button></div>`);
     sets = [];
   }
 
   function onEvent(e) {
     const now = performance.now();
-    if (e.type === "rep" || e.type === "rep-both") { flashes[e.slot] = now; K.sound("rep"); if (e.say) cues[e.slot] = { text: e.say, at: now }; }
+    if (e.type === "rep" || e.type === "rep-both") {
+      flashes[e.slot] = now; K.sound("rep");
+      if (e.say) cues[e.slot] = { text: e.say, at: now };
+      if (e.points) pops[e.slot] = { pts: e.points, mult: e.multiplier || 1, at: now };
+    }
     else if (["cue", "partial", "unsure"].includes(e.type)) cues[e.slot] = { text: e.say, at: now, warn: e.type === "unsure" };
     else if (e.type === "set") sets.push(e);
     else if (e.type === "workout-done") summary(e);
@@ -267,9 +344,25 @@
     }, 250);
     offEvent = K.on("event", onEvent);
     el.addEventListener("click", async (ev) => {
-      const t = ev.target.closest("button, a[data-settings]");
+      const t = ev.target.closest("button, a[data-settings], a[data-tab-check]");
       if (!t) return;
-      if (t.dataset.tab) { tab = t.dataset.tab; chooseView(); }
+      if (t.dataset.tab) { tab = t.dataset.tab; K.local.set("fitness.tab", tab); chooseView(); }
+      if (t.dataset.tabCheck !== undefined) { ev.preventDefault(); tab = "check"; chooseView(); }
+      if (t.dataset.goHistory !== undefined) K.go("history");
+      if (t.dataset.goal) {
+        try { await K.api("/api/program", { user: +root.querySelector("#f-program").dataset.uid, goal: t.dataset.goal }); K.sound("select"); }
+        catch (err) { K.toast(err.message, "warn"); }
+        const pe = root.querySelector("#f-program"); if (pe) pe.dataset.newGoal = "0";
+        programPane();
+      }
+      if (t.dataset.newGoal !== undefined) { root.querySelector("#f-program").dataset.newGoal = "1"; programPane(); }
+      if (t.dataset.keepGoal !== undefined) { root.querySelector("#f-program").dataset.newGoal = "0"; programPane(); }
+      if (t.dataset.pend && confirm("End this program? Its finished sessions stay in your history.")) { await K.api("/api/program", { user: +t.dataset.pend, action: "end" }); programPane(); }
+      if (t.dataset.pstart) {
+        sets = [];
+        try { const r = await K.api("/api/program", { user: +t.dataset.pstart, action: "start" }); K.sound("select"); K.toast(r.session); }
+        catch (err) { K.toast(err.message, "warn"); }
+      }
       if (t.dataset.ex) { chosen = t.dataset.ex; for (const x of root.querySelectorAll("[data-ex]")) x.classList.toggle("sel", x.dataset.ex === chosen); demo && demo.set(chosen); detail(); }
       if (t.dataset.secs) for (const b of t.parentElement.children) b.classList.toggle("on", b === t);
       if (t.dataset.plan) start({ mode: "plan", plan: t.dataset.plan });
@@ -282,6 +375,7 @@
     });
     el.addEventListener("change", async (ev) => {
       const t = ev.target;
+      if (t.id === "f-puser") { K.local.set("program.user", +t.value); const pe = root.querySelector("#f-program"); if (pe) pe.dataset.newGoal = "0"; programPane(); return; }
       if (t.dataset.profile !== undefined) await K.api("/api/player", { slot: +t.dataset.profile, profile: t.value ? +t.value : null });
       else if (t.dataset.load !== undefined) {
         let load = [];

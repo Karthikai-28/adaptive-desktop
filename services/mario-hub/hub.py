@@ -306,8 +306,31 @@ class Hub:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return json.loads(resp.read().decode())
 
+    def ask_jarvis(self, text, timeout=180):
+        """OpenJarvis (optional, on this laptop): {"answer", "via", "model", "ms"} or {"error"}."""
+        started = time.time()
+        base = engines.jarvis_url(self.cfg)
+        if not base:
+            return {"answer": "", "via": "", "error": "OpenJarvis isn't set up: install it, run `jarvis serve`, and set "
+                    "openjarvis_url in ~/.config/adaptive-desktop/mario.json (for example http://127.0.0.1:8000)."}
+        try:
+            models = None
+            if not self.cfg.get("openjarvis_model"):
+                with urllib.request.urlopen(base + "/v1/models", timeout=5) as resp:
+                    models = json.loads(resp.read().decode())
+            model = engines.jarvis_model(self.cfg, models)
+            url, body, headers = engines.jarvis_request(self.cfg, text, model)
+            req = urllib.request.Request(url, data=json.dumps(body).encode(), headers=headers)
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                answer = engines.parse_jarvis(json.loads(resp.read().decode()))
+            if not answer:
+                return {"answer": "", "via": "", "error": "OpenJarvis answered with nothing."}
+            return {"answer": answer, "via": "OpenJarvis", "model": model, "ms": int((time.time() - started) * 1000)}
+        except Exception as err:  # noqa: BLE001
+            return {"answer": "", "via": "", "error": f"OpenJarvis didn't answer ({str(err)[:80]}). Is `jarvis serve` running?"}
+
     def ask_local(self, text):
-        """LOOM first (memory, router, skills); Ollama directly when LOOM's backend is down."""
+        """LOOM first (memory, router, skills); OpenJarvis if you run it; Ollama directly last."""
         started = time.time()
         try:
             out = self._post_json(self.cfg["loom_url"].rstrip("/") + "/api/chat",
@@ -319,6 +342,11 @@ class Hub:
                     "model": meta.get("model") or meta.get("resolved_model") or "",
                     "ms": int((time.time() - started) * 1000)}
         except Exception as loom_err:  # noqa: BLE001
+            if engines.jarvis_url(self.cfg):
+                res = self.ask_jarvis(text)
+                if res.get("answer"):
+                    res["note"] = "LOOM is not running, so OpenJarvis answered, without your LOOM memory."
+                    return res
             try:
                 out = self._post_json(self.cfg["ollama_url"].rstrip("/") + "/api/chat",
                                       {"model": self.cfg["fallback_model"], "stream": False,
@@ -338,6 +366,16 @@ class Hub:
         command = await self.direct_command(text)
         if command is not None:
             return command
+        question = engines.jarvis_question(text)
+        # "Ask Jarvis ..." always means OpenJarvis (and says how to set it up); a sentence that only
+        # starts with "Jarvis" goes there only when it is set up, else it is an ordinary question
+        if question and (engines.jarvis_url(self.cfg) or engines.jarvis_explicit(text)):
+            await self.set_presence("thinking", "OpenJarvis")
+            try:
+                result = await asyncio.to_thread(self.ask_jarvis, question)
+            finally:
+                await self.set_presence("ready")
+            return {"route": "answer", "engine": "local", **result}
         quick = brain.quick_answer(text, self.snapshot())
         if quick:
             return {"route": "instant", "answer": quick, "via": "Mario", "model": "", "ms": 0}

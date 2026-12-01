@@ -9,6 +9,8 @@ Schema versions (PRAGMA user_version), migrated in place on open, never by dropp
     2  game results, tracking quality per workout or game (how well the Kinect saw each
        player: share of time seen, losses, update rate, evidence), and saved scans (only what
        you chose to save: a name, where the files are, the measurement report)
+    3  programs: a person's four-week program (goal, the sessions made for them); which sessions
+       are done is read from `sessions.plan` ("program:<id>:<n>"), not stored twice
 """
 
 import json
@@ -36,7 +38,7 @@ CREATE TABLE IF NOT EXISTS checks (id INTEGER PRIMARY KEY, user_id INTEGER NOT N
     at REAL NOT NULL, results TEXT NOT NULL,
     FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE);
 """
-VERSION = 2
+VERSION = 3
 MIGRATIONS = {
     2: """
 CREATE TABLE IF NOT EXISTS games (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL,
@@ -51,6 +53,11 @@ CREATE TABLE IF NOT EXISTS quality (id INTEGER PRIMARY KEY, user_id INTEGER NOT 
     FOREIGN KEY(game_id) REFERENCES games(id) ON DELETE CASCADE);
 CREATE TABLE IF NOT EXISTS scans (id INTEGER PRIMARY KEY, name TEXT NOT NULL, kind TEXT,
     path TEXT NOT NULL, at REAL NOT NULL, report TEXT);
+""",
+    3: """
+CREATE TABLE IF NOT EXISTS programs (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL,
+    goal TEXT NOT NULL, created REAL NOT NULL, ended REAL, details TEXT NOT NULL,
+    FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE);
 """,
 }
 
@@ -148,7 +155,8 @@ class Store:
 
     def add_set(self, sid, summary, load_kg=None, load_source="unknown", volume=None, kcal=None, seconds=None):
         details = {k: summary.get(k) for k in ("sides", "balance", "tempo_s", "held", "best", "sway_cm",
-                                                "reach_cm", "jump_best_cm", "record")}
+                                                "reach_cm", "jump_best_cm", "record",
+                                                "points", "best_combo", "factors_avg")}
         cur = self.db.execute(
             "INSERT INTO sets (session_id, exercise, target, reps, good, partials, form, seconds, load_kg,"
             " load_source, volume, kcal, details, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -286,7 +294,7 @@ class Store:
     def delete_history(self, uid=None):
         """Every workout, set, check, game and quality record (of one person, or of everyone);
         the people and their equipment stay."""
-        for table in ("quality", "games", "checks", "sessions"):
+        for table in ("quality", "games", "checks", "sessions", "programs"):
             if uid is None:
                 self.db.execute(f"DELETE FROM {table}")
             else:
@@ -311,6 +319,47 @@ class Store:
     def delete_scan(self, scan_id):
         self.db.execute("DELETE FROM scans WHERE id = ?", (scan_id,))
         self.db.commit()
+
+    # -- programs
+
+    def add_program(self, uid, goal, details):
+        """A new program for this person; any running one ends."""
+        now = time.time()
+        self.db.execute("UPDATE programs SET ended = ? WHERE user_id = ? AND ended IS NULL", (now, uid))
+        cur = self.db.execute("INSERT INTO programs (user_id, goal, created, details) VALUES (?, ?, ?, ?)",
+                              (uid, goal, now, json.dumps(details)))
+        self.db.commit()
+        return cur.lastrowid
+
+    def program(self, uid):
+        """This person's running program (with `id` and `created`), or None."""
+        rows = self._rows("SELECT * FROM programs WHERE user_id = ? AND ended IS NULL ORDER BY id DESC LIMIT 1", uid)
+        if not rows:
+            return None
+        r = rows[0]
+        return {**json.loads(r["details"]), "id": r["id"], "created": r["created"]}
+
+    def end_program(self, pid):
+        self.db.execute("UPDATE programs SET ended = ? WHERE id = ? AND ended IS NULL", (time.time(), pid))
+        self.db.commit()
+
+    def program_done(self, pid):
+        """Session numbers of a program finished: ended, with at least one set recorded."""
+        rows = self.db.execute(
+            "SELECT DISTINCT x.plan FROM sessions x JOIN sets s ON s.session_id = x.id"
+            " WHERE x.plan LIKE ? AND x.ended IS NOT NULL", (f"program:{pid}:%",)).fetchall()
+        out = set()
+        for (plan,) in rows:
+            tail = plan.rsplit(":", 1)[-1]
+            if tail.isdigit():
+                out.add(int(tail))
+        return out
+
+    def recent_sets(self, uid, days=7):
+        """This person's sets of the last `days`: exercise, reps, seconds (for the muscle map)."""
+        return self._rows("SELECT s.exercise, s.reps, s.seconds, s.form FROM sets s JOIN sessions x"
+                          " ON x.id = s.session_id WHERE x.user_id = ? AND s.at >= ?",
+                          uid, time.time() - days * 86400)
 
     # -- fitness checks
 

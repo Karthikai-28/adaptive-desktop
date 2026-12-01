@@ -28,6 +28,17 @@ http://127.0.0.1:8791/commands, and "What can I say?" opens it.
 | Take a 3D snapshot | Saves the point cloud to Pictures/Kinect (PLY). |
 | Turn the Kinect light red / Turn off the Kinect light | Green, red, yellow, blinking, off. |
 
+## Kinect fitness
+
+| Say | What happens |
+| --- | --- |
+| Start my workout / Let's work out | Opens Kinect Fitness on the TV and starts the next session of your program (a quick workout if you have none). |
+| Let's do 20 squats | Any exercise by name (squats, lunges, jumping jacks, curls, punches, plank, …), with a target if you say one. |
+| Pause the workout / Resume the workout | Hold the clock, or carry on. |
+| Next exercise | Skip to the next step of the workout. |
+| Stop the workout | Finish now: what you did is kept, with its summary. |
+| How did I train this week? | Workouts, repetitions and minutes, the muscles you worked and missed, and where your program is. |
+
 ## Hand gestures (Air)
 
 | Say | What happens |

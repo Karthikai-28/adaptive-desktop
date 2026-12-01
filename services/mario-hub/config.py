@@ -29,6 +29,11 @@ DEFAULTS = {
     "ollama_url": "http://127.0.0.1:11434",
     # asked directly when LOOM's backend is not running (LOOM's default_chat role)
     "fallback_model": "qwen2.5:7b-instruct",
+    # OpenJarvis (optional, off while null): its `jarvis serve` on this laptop, e.g.
+    # "http://127.0.0.1:8000"; tried after LOOM and before Ollama, and by "Ask Jarvis ..."
+    "openjarvis_url": None,
+    # the model it should use (null: the first its server lists)
+    "openjarvis_model": None,
     # Who answers (engines.py): Claude first, Gemini when Claude is at its limit or does not
     # answer, LOOM/Ollama on this laptop only when neither cloud answers
     "brain": ["claude", "gemini", "local"],

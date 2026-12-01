@@ -16,7 +16,14 @@ mario.json change any of these.
            web search and web fetch: an answer can look something up, never run or change anything.
   gemini   the Google AI Pro subscription, through the Antigravity CLI (`agy -p`) in plan mode,
            read-only. The Gemini CLI no longer serves personal accounts; agy is the way in.
-  local    LOOM (memory, router) and then Ollama, on this laptop: only when neither cloud answers.
+  local    LOOM (memory, router), then OpenJarvis if you run it, then Ollama, on this laptop: only
+           when neither cloud answers.
+
+OpenJarvis (Stanford's open-source local-first agent framework, github.com/open-jarvis/OpenJarvis,
+Apache-2.0) is optional and off until `openjarvis_url` is set in mario.json: run `jarvis serve`
+(its OpenAI-compatible server: POST /v1/chat/completions, GET /v1/models, GET /health) and point
+the URL at it. Only a loopback address is accepted, so the desktop context never leaves the
+laptop. "Ask Jarvis ..." sends a question straight to it, whatever the order.
 
 The order is `brain` in mario.json. Neither CLI is given an API key: both run on the subscriptions
 (an inherited ANTHROPIC_API_KEY or GEMINI_API_KEY would switch them to paid API billing).
@@ -103,6 +110,55 @@ def order(cfg):
     """The engines to try, in order, with unknown names left out; local is always the last resort."""
     names = [n for n in (cfg.get("brain") or ENGINES) if n in ENGINES]
     return list(dict.fromkeys(names + ["local"]))
+
+
+JARVIS_ASK = re.compile(r"^(?:(?:hey )?mario[,:]?\s+)?(?:ask|hey|ok|okay)?\s*(?:open ?)?jarvis[,:]?\s+(.+)$", re.I | re.S)
+
+
+def jarvis_question(text):
+    """The question in "Ask Jarvis <question>", or None."""
+    m = JARVIS_ASK.match(str(text or "").strip())
+    return m.group(1).strip() if m and m.group(1).strip() else None
+
+
+def jarvis_explicit(text):
+    """"Ask Jarvis ..." said in so many words (not just a sentence starting with "Jarvis")."""
+    return bool(re.match(r"^(?:(?:hey )?mario[,:]?\s+)?ask\s+(?:open ?)?jarvis\b", str(text or "").strip(), re.I))
+
+
+def jarvis_url(cfg):
+    """OpenJarvis's base URL when it is set up and on this laptop, else None."""
+    url = str(cfg.get("openjarvis_url") or "").rstrip("/")
+    return url if re.match(r"^http://(?:127\.0\.0\.1|localhost)(?::\d+)?$", url) else None
+
+
+def jarvis_request(cfg, text, model):
+    """The OpenAI-style chat request for OpenJarvis's server: (url, body, headers)."""
+    headers = {"Content-Type": "application/json"}
+    key = os.environ.get("OPENJARVIS_API_KEY")
+    if key:
+        headers["Authorization"] = f"Bearer {key}"
+    body = {"model": model, "stream": False,
+            "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": text}]}
+    return jarvis_url(cfg) + "/v1/chat/completions", body, headers
+
+
+def parse_jarvis(obj):
+    """The answer text from an OpenAI-style reply, or None."""
+    try:
+        return (obj["choices"][0]["message"]["content"] or "").strip() or None
+    except (KeyError, IndexError, TypeError):
+        return None
+
+
+def jarvis_model(cfg, models_reply):
+    """The model to ask: mario.json's `openjarvis_model`, else the first the server lists."""
+    if cfg.get("openjarvis_model"):
+        return cfg["openjarvis_model"]
+    try:
+        return models_reply["data"][0]["id"]
+    except (KeyError, IndexError, TypeError):
+        return "default"
 
 
 def clean_env(base=None):

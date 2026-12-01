@@ -27,6 +27,19 @@ SITES = {"youtube": "https://www.youtube.com/", "gmail": "https://mail.google.co
          "google drive": "https://drive.google.com/", "photos": "https://photos.google.com/",
          "chatgpt": None, "whatsapp": "https://web.whatsapp.com/", "amazon": "https://www.amazon.in/"}
 
+# what the Kinect app's exercises are called out loud -> their keys (services/kinect-motion)
+EXERCISES = {"squats": "squat", "squat": "squat", "lunges": "lunge", "lunge": "lunge",
+             "jumping jacks": "jack", "jumping jack": "jack", "star jumps": "jack", "high knees": "knees",
+             "bicep curls": "curl", "biceps curls": "curl", "curls": "curl", "bicep curl": "curl",
+             "shoulder press": "press", "shoulder presses": "press", "presses": "press",
+             "lateral raises": "raise", "lateral raise": "raise", "raises": "raise",
+             "sit to stand": "chair", "sit to stands": "chair", "chair stands": "chair",
+             "squat jumps": "jump", "jump squats": "jump", "punches": "punch", "punching": "punch",
+             "boxing": "punch", "shadow boxing": "punch", "plank": "plank", "a plank": "plank",
+             "wall sit": "wallsit", "a wall sit": "wallsit", "balance": "balance",
+             "one leg balance": "balance", "toe touches": "reach", "toe touch": "reach"}
+_EX = "|".join(sorted((re.escape(k) for k in EXERCISES), key=len, reverse=True))
+
 _POLITE = re.compile(r"^(?:(?:hey|hi|ok|okay)\s+)?(?:mario[,:]?\s+)?(?:(?:please|can you|could you|"
                      r"would you|will you|i want you to|i'd like you to|go ahead and)\s+)*", re.I)
 
@@ -109,6 +122,25 @@ RULES = [
     ("kinect.webcam", r"kinect (?:webcam|camera) (on|off)", lambda m: {"on": m[1] == "on"}),
     ("kinect.snapshot", r"(?:take|save|capture|grab) (?:a )?(?:3d|three d|point cloud|depth) (?:snapshot|scan|picture|photo|capture)|"
                         r"(?:save|export) (?:the )?point cloud|scan (?:the |this )?room", lambda m: {}),
+    # -- Kinect fitness (the Kinect app's workouts, on the TV)
+    ("fitness.week", r"how (?:did|have) i (?:train(?:ed)?|work(?:ed)? ?out|done|do)(?: (?:this|last|the) week)?|"
+                     r"how(?:'s| is) my (?:training|fitness|program(?:me)?)(?: going)?|"
+                     r"what (?:muscles )?(?:did|have) i (?:trained|train|worked|work)(?: this week)?|"
+                     r"(?:my )?(?:fitness|training|workout) (?:summary|this week|report)", lambda m: {}),
+    ("fitness.pause", r"pause (?:the |my )?(?:workout|exercise|training|session|set)", lambda m: {}),
+    ("fitness.resume", r"(?:resume|continue|carry on with|unpause) (?:the |my )?(?:workout|exercise|training|session|set)",
+     lambda m: {}),
+    ("fitness.next", r"(?:next|skip(?: (?:this|the|to the next))?) (?:exercise|set|step|move)", lambda m: {}),
+    ("fitness.stop", r"(?:stop|finish|end|quit) (?:the |my )?(?:workout|exercise|training|session)|"
+                     r"i'?m done (?:working out|training|exercising)", lambda m: {}),
+    ("fitness.exercise", r"(?:start|begin|do|let'?s do|let me do|i want to do|count)(?: (?:a|some|a set of|my))?"
+                         r"(?: (\w+))? (" + _EX + r")(?: (?:workout|set|exercise|session))?(?: on the kinect)?",
+     lambda m: {"exercise": EXERCISES[m[2]], "target": number(m[1]) if m[1] else None}),
+    ("fitness.workout", r"(?:start|begin|do|open)(?: (?:my|today's|todays|the|a))? (?:kinect |fitness )?"
+                        r"(?:workout|training|program(?:me)? session|exercise session)(?: for today)?(?: on the kinect)?|"
+                        r"let'?s (?:work ?out|train|exercise|get moving)|time to (?:work ?out|train|exercise)|"
+                        r"today'?s workout", lambda m: {}),
+
     ("air.demo", r"(?:show|play|run|start) (?:me )?(?:the )?gestures? demo", lambda m: {}),
     ("air.on", r"(?:start|turn on|enable|switch on|activate) (?:the )?(?:hand )?(?:gestures?(?: control)?|air|hand control)|"
                r"gestures? on|(?:let me )?control (?:it|the computer|this) with my hands", lambda m: {}),
@@ -244,6 +276,17 @@ CHEATSHEET = [
         ("Use the Kinect as a webcam / Stop the Kinect webcam", "kinect.webcam", "\"Kinect Camera\" for Meet, Zoom, OBS."),
         ("Take a 3D snapshot", "kinect.snapshot", "Saves the point cloud to Pictures/Kinect (PLY)."),
         ("Turn the Kinect light red / Turn off the Kinect light", "kinect.led", "Green, red, yellow, blinking, off."),
+    ]),
+    ("Kinect fitness", [
+        ("Start my workout / Let's work out", "fitness.workout",
+         "Opens Kinect Fitness on the TV and starts the next session of your program (a quick workout if you have none)."),
+        ("Let's do 20 squats", "fitness.exercise",
+         "Any exercise by name (squats, lunges, jumping jacks, curls, punches, plank, …), with a target if you say one."),
+        ("Pause the workout / Resume the workout", "fitness.pause", "Hold the clock, or carry on."),
+        ("Next exercise", "fitness.next", "Skip to the next step of the workout."),
+        ("Stop the workout", "fitness.stop", "Finish now: what you did is kept, with its summary."),
+        ("How did I train this week?", "fitness.week",
+         "Workouts, repetitions and minutes, the muscles you worked and missed, and where your program is."),
     ]),
     ("Hand gestures (Air)", [
         ("Start gestures / Stop gestures", "air.on", "Hand control on or off (Super+G does the same)."),
