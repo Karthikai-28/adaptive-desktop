@@ -805,6 +805,20 @@ async def daemon_checks(sandbox, check):
                PULSE_SERVER="unix:/nonexistent/pulse",
                # A stand-in for the Agent Office, with the real one's host, origin and header rules.
                OFFICE_PORT=str(OFFICE_PORT))
+    # The daemon's account of each connection (which paths were tried, when
+    # it finished, the secure handshake), kept apart from its own log and
+    # quoted only when a picture does not arrive.
+    (sandbox / "logsetup").mkdir(exist_ok=True)
+    (sandbox / "logsetup/sitecustomize.py").write_text(
+        "import logging\n"
+        f"_to = logging.FileHandler({str(sandbox / 'ice.log')!r})\n"
+        "_to.setFormatter(logging.Formatter('%(relativeCreated)d %(name)s %(message)s'))\n"
+        "for _name, _level in (('aioice.ice', logging.INFO), ('aiortc.rtcdtlstransport', logging.DEBUG)):\n"
+        "    _log = logging.getLogger(_name)\n"
+        "    _log.setLevel(_level)\n"
+        "    _log.addHandler(_to)\n"
+        "    _log.propagate = False\n")
+    env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(sandbox / "logsetup"), env.get("PYTHONPATH")]))
     office_runner = await fake_office()
     # Google, as far as these checks go (scripts/fake_cloud.py).
     google = subprocess.Popen([sys.executable, str(REPO / "scripts/fake_cloud.py"), str(CLOUD_PORT)],
@@ -1395,6 +1409,27 @@ async def daemon_checks(sandbox, check):
             # ------------------------------------------- the screen as video
             import rtc
 
+            import logging
+            here_ice = []
+
+            class Kept(logging.Handler):
+                def emit(self, record):
+                    here_ice.append(f"{int(record.relativeCreated)} {record.name} {record.getMessage()}")
+            for name, level in (("aioice.ice", logging.INFO), ("aiortc.rtcdtlstransport", logging.DEBUG)):
+                logging.getLogger(name).setLevel(level)
+                logging.getLogger(name).addHandler(Kept())
+
+            def story(rows, last=6):
+                """The few lines that say how a connection went."""
+                keys = ("ICE completed", "ICE failed", "nominat", "SUCCEEDED", "State.FAILED", "mismatch",
+                        "Role conflict", "DTLS", "Discovered")
+                picked = [row for row in rows if any(key in row for key in keys)]
+                return " | ".join(row[:160] for row in picked[-last:]) or "nothing logged"
+
+            def daemon_story():
+                path = sandbox / "ice.log"
+                return story(path.read_text().splitlines() if path.exists() else [])
+
             def chosen(peer):
                 """Which kind of address each side's chosen path runs between,
                 as this end sees it: printed when a picture does not arrive."""
@@ -1432,7 +1467,7 @@ async def daemon_checks(sandbox, check):
             # once on a shared runner leaves something to go on.
             how = "" if size else (f", {viewer.iceConnectionState}/{viewer.connectionState}, "
                                    f"offer {rtc._kinds(viewer.localDescription.sdp)}, answer {rtc._kinds(video['answer'])}, "
-                                   f"path {chosen(viewer)}")
+                                   f"path {chosen(viewer)}; here: {story(here_ice)}; daemon: {daemon_story()}")
             check(size == tuple(video["size"]), f"video: the screen arrives as video ({size}{how})")
             check(control.status()["viewing"] == 1, "video: the computer knows someone is watching")
             closed = await change("/v1/rtc/close", id=video["id"])
@@ -1704,7 +1739,7 @@ async def daemon_checks(sandbox, check):
                 how = "" if seen and seen["frames"] > 3 else (
                     f", {caster.iceConnectionState}/{caster.connectionState}, offer "
                     f"{rtc._kinds(caster.localDescription.sdp)}, answer {rtc._kinds(shown.get('answer') or '')}, "
-                    f"path {chosen(caster)}")
+                    f"path {chosen(caster)}; here: {story(here_ice)}; daemon: {daemon_story()}")
                 check(shown["ok"] and seen["showing"] and seen["frames"] > 3 and seen["size"] == [640, 480],
                       f"phone screen: the phone's screen arrives on the computer ({seen}{how})")
                 # A click in the window, made on this check's own screen, is a tap for the phone.
