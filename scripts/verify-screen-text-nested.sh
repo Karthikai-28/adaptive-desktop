@@ -55,7 +55,12 @@ rm -f "$SANDBOX/ocr-mode"
 # A monitor reconfiguration must release the grab even during recognition.
 echo slow > "$SANDBOX/ocr-mode"
 [ "$(text_probe "global._textTest = new adaptive.screenText.ScreenText(); $text_start $SLEEP await sleep(500); Main.layoutManager.emit('monitors-changed'); await sleep(100); return !global._textTest._session;")" = true ]; check $? "screen text: display change cancels selection"
-[ "$(text_probe "$text_start $SLEEP await sleep(600); Main.screenShield.lock(false); await sleep(500); const closed=!global._textTest._session; const refused=!global._textTest.start(); Main.screenShield.deactivate(false); await sleep(700); return closed && refused;")" = true ]; check $? "screen text: lock cancels selection and refuses new capture"
+# GNOME Shell 42 builds no screen shield without GDM on the system bus (CI).
+if [ "$(text_probe 'return !!Main.screenShield;')" = true ]; then
+    [ "$(text_probe "$text_start $SLEEP await sleep(600); Main.screenShield.lock(false); await sleep(500); const closed=!global._textTest._session; const refused=!global._textTest.start(); Main.screenShield.deactivate(false); await sleep(700); return closed && refused;")" = true ]; check $? "screen text: lock cancels selection and refuses new capture"
+else
+    echo "SKIP screen text: lock cancels selection (no screen shield without GDM on the system bus)"
+fi
 [ "$(text_probe "imports.gi.GLib.setenv('PATH', '/nonexistent', true); const refused=!global._textTest.start(); imports.gi.GLib.setenv('PATH', '$ocr_bin:' + global._ocrOldPath, true); return refused && !global._textTest._session;")" = true ]; check $? "screen text: missing executable leaves the clipboard and modal alone"
 # Check the actual 30-second deadline with short D-Bus calls (each call has its own timeout).
 text_probe "$text_start return true;" >/dev/null

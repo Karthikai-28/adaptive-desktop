@@ -18,7 +18,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            python3-gi python3-cairo python3-pil gir1.2-glib-2.0 ripgrep shellcheck git
+            python3-gi python3-cairo python3-pil gir1.2-glib-2.0 ripgrep shellcheck git \
+            zsh gir1.2-gtk-4.0 gir1.2-soup-2.4 python3-numpy python3-opencv python3-aiohttp gir1.2-gstreamer-1.0 \
+            libsecret-tools fonts-inter
       - name: Checks that need no display
         run: scripts/verify-all.sh --quick
 
@@ -40,11 +42,17 @@ jobs:
             python3-gi python3-gi-cairo python3-cairo python3-pil gir1.2-gtk-4.0 gir1.2-gtk-3.0 \
             xvfb dbus-x11 libglib2.0-bin ripgrep shellcheck git \
             xdotool xclip curl python3-pip gir1.2-gstreamer-1.0 \
-            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-x
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-x \
+            zsh gir1.2-soup-2.4 gir1.2-gudev-1.0 python3-numpy python3-opencv libsecret-tools fonts-inter \
+            xfwm4 x11-utils xauth wmctrl python3-tk python3-venv libnotify-bin
       - name: What Adaptive Link imports
         run: |
           pip install --user aiohttp cryptography pillow
           # The direct connection, kept apart as on the machine it runs on.
           pip install --target "$GITHUB_WORKSPACE/.local/link-pydeps" aiortc
+      - name: What 3D scanning imports (the scanner's reference set, as in .local/air-venv)
+        run: |
+          python3 -m venv --system-site-packages .local/air-venv
+          .local/air-venv/bin/pip install -r kinect/kinect-v1-ubuntu-scanner/requirements-ubuntu.txt
       - name: All checks, including the sandboxes
         run: scripts/verify-all.sh

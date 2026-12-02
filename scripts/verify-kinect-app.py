@@ -114,7 +114,9 @@ def main():
     app = run([APP, "--demo", "--fullscreen"], env, wait=False)
     try:
         print("The window")
-        r = ui_until(lambda r: r["section"] == "home" and r["connected"], 25)
+        # The first WebKit window on a fresh machine can take most of a minute
+        # (caches, software GL), so wait longer for it than for the rest.
+        r = ui_until(lambda r: r["section"] == "home" and r["connected"], 60)
         check("it opens on Home and connects", r and r["section"] == "home" and r["connected"], r)
         if wm is not None:
             check("--fullscreen fills the 1920 x 1200 screen", r and r["w"] == 1920 and r["h"] == 1200 and r["fullscreen"], r)

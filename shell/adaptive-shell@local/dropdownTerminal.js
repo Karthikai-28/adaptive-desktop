@@ -99,9 +99,17 @@ var DropdownTerminal = class DropdownTerminal {
         }
 
         this._createdId = global.display.connect('window-created', (_d, window) => {
-            // The window's class and role are not always set at creation.
+            // The window's class and role are not always set at creation, so
+            // look again every 250 ms, for up to 3 s, until one of them is.
             let unmanagedId = 0;
+            let tries = 0;
             const timeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 250, () => {
+                if (this._createdId && ++tries < 12) {
+                    try {
+                        if (!window.get_wm_class() && !window.get_role())
+                            return GLib.SOURCE_CONTINUE;
+                    } catch (e) {}
+                }
                 this._pendingTimeouts.delete(timeoutId);
                 if (unmanagedId && window) {
                     try { window.disconnect(unmanagedId); } catch (e) {}

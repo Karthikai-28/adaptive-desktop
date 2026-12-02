@@ -304,6 +304,10 @@ print(",".join(str(b) for b in png))')"
     # ------------------------------------------------------- lock screen
     # Lock for real: the shell switches to unlock-dialog mode, the extension
     # dresses the lock screen, and unlocking has to bring the desktop back.
+    # GNOME Shell 42 builds no screen shield unless GDM is on the system bus
+    # (LoginManager.canLock), so on a machine without GDM, such as CI, there
+    # is nothing to lock.
+    if [ "$(probe 'return !!Main.screenShield')" = true ]; then
     locked="$(probe "$SLEEP return (async () => { Main.screenShield.lock(false); await sleep(3000);
         return [Main.sessionMode.currentMode, Main.sessionMode.isLocked,
             Main.screenShield._dialog ? Main.screenShield._dialog.constructor.name : '']; })();")"
@@ -314,6 +318,9 @@ print(",".join(str(b) for b in png))')"
             !!Main.panel.statusArea['adaptive-project']]; })();")"
     [ "$unlocked" = '["user",false,true]' ]; check $? "unlocking brings the desktop back ($unlocked)"
     [[ "$(call ListWindows)" == "('["* ]]; check $? "the bridge still answers after unlock"
+    else
+        echo "SKIP lock screen: GNOME builds no screen shield without GDM on the system bus"
+    fi
 
     # ---------------------------------------------------------- watchdog
     WATCHDOG="$HOME/.cache/adaptive-desktop/shell-watchdog.json"

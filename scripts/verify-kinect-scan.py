@@ -235,12 +235,17 @@ def main():
     for p in (job.dir / "big").iterdir():
         shutil.move(str(p), str(job.dir / p.name))
     sc.run("reconstruct")
-    time.sleep(1.5)
+    # Cancel once the worker says it is at work, not after a fixed time: a
+    # fixed sleep raced the worker on a fast or a slow machine.
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline and job.proc.poll() is None and job.stage == "reconstruct":
+        time.sleep(0.05)
     running = job.proc.poll() is None
+    seen = (running, job.proc.poll(), job.stage, job.error)
     t0 = time.monotonic()
     sc.cancel()
     check("a running reconstruction is stopped at once", running and time.monotonic() - t0 < 4 and job.proc.poll() is not None,
-          (running, job.proc.poll()))
+          seen)
     check("... and its temporary folder is gone", not job.dir.exists())
     shutil.rmtree(tmp, ignore_errors=True)
     print()
