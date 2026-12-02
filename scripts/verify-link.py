@@ -1419,11 +1419,13 @@ async def daemon_checks(sandbox, check):
                 logging.getLogger(name).setLevel(level)
                 logging.getLogger(name).addHandler(Kept())
 
-            def story(rows, last=6):
+            def story(rows, last=10):
                 """The few lines that say how a connection went."""
                 keys = ("ICE completed", "ICE failed", "nominat", "SUCCEEDED", "State.FAILED", "mismatch",
                         "Role conflict", "DTLS", "Discovered")
-                picked = [row for row in rows if any(key in row for key in keys)]
+                # A pair given up once another was chosen says nothing.
+                picked = [row for row in rows if any(key in row for key in keys)
+                          and "FROZEN -> State.FAILED" not in row and "WAITING -> State.FAILED" not in row]
                 return " | ".join(row[:160] for row in picked[-last:]) or "nothing logged"
 
             def daemon_story():
