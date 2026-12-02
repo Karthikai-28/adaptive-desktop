@@ -755,12 +755,12 @@
 /* GNOME's controls row, moved to the top by shade.js. */
 #calendarArea .message-list-controls.adaptive-notif-header {
     padding: 0 10px 10px 4px;
-    spacing: 8px;
+    spacing: 6px;
     border-width: 0;
 }
 
 .adaptive-notif-heading {
-    spacing: 8px;
+    spacing: 6px;
 }
 
 .adaptive-notif-heading-label {
@@ -919,8 +919,10 @@
 }
 
 /* The heading row holds a title, a count, this action, Do Not Disturb and
- * Clear all in one line: the action carries no margin of its own, or the title
- * is the one that gives way and reads "Notificati...". */
+ * Clear all in one line: the action carries no margin of its own, and both
+ * rows space their items 6px apart, or the title is the one that gives way and
+ * reads "Notificati...". At 8px the row had no slack left once the count
+ * reached two digits. */
 .adaptive-notif-heading-action {
     margin: 0;
 }

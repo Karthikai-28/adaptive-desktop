@@ -1418,7 +1418,11 @@ async def daemon_checks(sandbox, check):
                 size = await asyncio.wait_for(arrived, 30)
             except asyncio.TimeoutError:
                 size = None
-            check(size == tuple(video["size"]), f"video: the screen arrives as video ({size})")
+            # On a miss, say how far the connection got, so a run that fails
+            # once on a shared runner leaves something to go on.
+            how = "" if size else (f", {viewer.iceConnectionState}/{viewer.connectionState}, "
+                                   f"offer {rtc._kinds(viewer.localDescription.sdp)}, answer {rtc._kinds(video['answer'])}")
+            check(size == tuple(video["size"]), f"video: the screen arrives as video ({size}{how})")
             check(control.status()["viewing"] == 1, "video: the computer knows someone is watching")
             closed = await change("/v1/rtc/close", id=video["id"])
             await viewer.close()
@@ -1686,8 +1690,11 @@ async def daemon_checks(sandbox, check):
                     if seen and seen["frames"] > 3:
                         break
                     await asyncio.sleep(0.5)
+                how = "" if seen and seen["frames"] > 3 else (
+                    f", {caster.iceConnectionState}/{caster.connectionState}, offer "
+                    f"{rtc._kinds(caster.localDescription.sdp)}, answer {rtc._kinds(shown.get('answer') or '')}")
                 check(shown["ok"] and seen["showing"] and seen["frames"] > 3 and seen["size"] == [640, 480],
-                      f"phone screen: the phone's screen arrives on the computer ({seen})")
+                      f"phone screen: the phone's screen arrives on the computer ({seen}{how})")
                 # A click in the window, made on this check's own screen, is a tap for the phone.
                 await asyncio.sleep(2)
                 async with phone.ws_connect(f"{link_url}/v1/input") as pointer:
@@ -2068,7 +2075,19 @@ async def daemon_checks(sandbox, check):
             daemon.kill()
         log.close()
         text = (sandbox / "daemon.log").read_text()
-        check("Traceback" not in text, "daemon: no exceptions in its log")
+        # The failure line names each exception and where it was raised; the
+        # whole log is printed below it, but only its last lines reach a
+        # summary.
+        raised = []
+        for block in text.split("Traceback (most recent call last):")[1:]:
+            rows = [row.strip() for row in block.splitlines() if row.strip()]
+            where = [row for row in rows if row.startswith("File ")]
+            last = next((row for row in rows if not row.startswith(("File ", "^", "~")) and ":" in row
+                         and row.split(":")[0].replace(".", "").replace("_", "").isalnum()), "")
+            summary = f"{last} at {where[-1] if where else '?'}"
+            if summary not in raised:
+                raised.append(summary)
+        check("Traceback" not in text, "daemon: no exceptions in its log" + (f" ({'; '.join(raised[:3])})" if raised else ""))
         if "Traceback" in text:
             print(text[-3000:])
 

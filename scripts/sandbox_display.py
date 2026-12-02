@@ -85,7 +85,11 @@ def _inner(inner, name):
     try:
         inner(sandbox, check)
     except Exception as error:  # noqa: BLE001 - a crash is a failed check, not a silent pass
-        check(False, f"the check script raised {error!r}: {traceback.format_exc(limit=4)}")
+        # One line, innermost frames last: a summary shows only lines that
+        # start with FAIL, so a traceback over several lines is lost there.
+        where = " | ".join(row.strip() for row in traceback.format_exc(limit=-4).splitlines()[1:-1]
+                           if row.strip().strip("^~"))
+        check(False, f"the check script raised {error!r}: {where}")
 
     if not lines:
         failures.append("no checks ran")
