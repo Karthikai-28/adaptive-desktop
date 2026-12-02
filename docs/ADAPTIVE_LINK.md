@@ -1140,3 +1140,101 @@ Phone validation commands:
 Widget preview images are generated under the test app's external files directory,
 `widget-previews/`. Compile/lint results do not replace visual review or physical
 Moto checks. Backend and emulator results are recorded separately from live phone verification.
+
+## Desk Panel and Claude Code
+
+Desk Panel is available in Laptop tools and automatically opens on every paired
+phone while charging and connected. Android can restrict opening activities from
+the background; in that case the Desk Panel notification opens it. This is a normal
+app page, not screen pinning. Unplugging an automatically opened panel returns to
+the previous screen. Losing the connection releases the screen-on flag and shows
+reconnection status. The phone lock is never dismissed by the panel.
+
+The laptop owns `~/.config/adaptive-desktop/link/desk.json`. `GET /v1/desk` reads it;
+`POST /v1/desk` replaces its settings and requires Commands (`allow_exec`). Defaults:
+
+```json
+{"tiles":["claude","usage","media","focus","machine","buttons","office"],"night_start":22,"night_end":7,"idle_seconds":120}
+```
+
+Tiles can be hidden or reordered. Hidden tiles do not poll their endpoints. Night
+hours use the phone's time; equal start/end disables scheduled night mode. A locked
+laptop also selects the dim clock and Claude-only view. The layout shifts at two
+minute intervals, dims after inactivity, and consumes the first waking touch.
+Usage uses the same parser as the widgets. Buttons are the first six saved Controls.
+The Office tile shows its Action Inbox. Missing services remain unavailable rather
+than displaying invented measurements.
+
+`GET/POST /v1/focus` reads or starts/stops the shell timer through
+`org.adaptive.Shell.FocusTimer`, preserving its DND and completion behavior. Writes
+need `allow_input`. A newly installed shell module becomes available after the next
+shell session; installation does not restart GNOME.
+
+### Claude Code bridge
+
+The link installer runs `scripts/install-claude-hooks.py`, which installs the
+standard-library `adaptive-claude-hook` and merges its seven hook events into
+`~/.claude/settings.json`. Other settings/hooks survive. Changed settings are backed
+up beside the original with owner-only permissions. `--remove` removes only these
+hook commands and the matching installed helper; no service credentials are read.
+
+```sh
+scripts/link-cli.py allow claude off
+scripts/link-cli.py allow claude on
+scripts/link-cli.py phone NAME deny claude
+scripts/link-cli.py claude away-only on
+scripts/link-cli.py claude auth-all on
+scripts/link-cli.py claude preview on
+python3 scripts/install-claude-hooks.py --remove
+```
+
+Claude is enabled by default, away-only and completion previews are off, and
+risk-based authentication is the default. Finished/waiting notices and session
+metadata require `claude`; permission cards and answers also require `allow_exec`,
+including the per-device deny list. Away-only requires at least 60 seconds from
+`xprintidle`; an unavailable idle measurement leaves permission to the terminal.
+
+The hook uses only the owner-only Unix socket (`/claude/event`, `/claude/ask`).
+Phone API routes are `GET /v1/claude/sessions` and `POST /v1/claude/answer` over the
+existing paired transport. Events are `claude-ask`, `claude-withdraw`, `claude-done`,
+`claude-waiting` and `claude-sessions`. A card contains a random request ID and nonce,
+project basename, tool, a one-line summary of at most 200 characters, expiry and
+session identity. Transcripts and file contents are not forwarded. Audit entries
+record the answering device and choice, never the command.
+
+An Allow signs UTF-8 `adaptive-link claude\nCHOICE\nNONCE` with the phone's paired
+keystore key (ECDSA/SHA-256); CHOICE is `allow` or `session`. The daemon accepts only
+a still-permitted phone that received that request, once. Deny uses the paired
+transport without a biometric prompt. Invalid signatures do not consume requests.
+The first accepted answer wins. Withdrawal, expiry, lost recipients and revocation
+return no hook decision; a stopped daemon exits silently. The daemon waits 120 s,
+the hook socket 121 s, and Claude's hook limit is 130 s.
+
+Desk actions authenticate after locking. Bash and writes outside the project ask
+again on every Allow; `auth-all` extends that to every tool. Session Allow copies
+only Claude-supplied allow-rule suggestions into the `session` destination. Mode
+changes are never accepted, and no usable suggestion means a one-time Allow.
+`AskUserQuestion` is left to Claude. Progress hooks withdraw old cards; event times
+prevent an older delayed progress hook from withdrawing a newer request.
+
+Session shortcuts attach to the exact existing `adaptive-agents` tmux session,
+using `adaptive-agent claude --session NAME` through the phone workspace. They
+never create a replacement when that session ended. Non-tmux sessions still show
+notices but cannot offer the terminal shortcut.
+
+### Verification
+
+- `python3 scripts/verify-claude-bridge.py`: bounded lifecycle, real signatures,
+  forged/replayed answers, recipient identity, races, timeout, installer fixtures,
+  silent stopped daemon and shared layout persistence.
+- Add `--http` for the actual hook → Unix socket → events → signed answer path.
+  This also runs within `verify-link.py`; pure checks run in `verify-all.sh --quick`.
+- `verify-shell-nested.sh --extra scripts/verify-desk-nested.sh` checks focus start,
+  read, stop and invalid-input handling over D-Bus in a private GNOME session.
+- Android unit tests cover night boundaries, screen-on conditions, pixel shift and
+  signing format. `LINK_ANDROID_ONLY=desk LINK_ANDROID_DEVICE=emulator-5584 python3
+  scripts/verify-link-android.py` exercises charging, cards and signed choices on
+  the disposable emulator. It changes only that emulator's test PIN and battery.
+- Physical OnePlus checks remain separate: real Claude terminal/phone races,
+  session permissions, exact-session opening, reconnect after sleep, OxygenOS lock
+  behavior and overnight dim/pixel-shift/charging behavior.

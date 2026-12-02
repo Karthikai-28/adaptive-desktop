@@ -488,20 +488,21 @@ internal fun MobileDesktop(activity: MainActivity, client: LinkClient, store: St
                     if (reply.optString("native") == "files") { folderPath = "~"; nativePage = Page.Files; visit("native"); return@launch }
                     if (reply.optString("learned") == "compact") note = "Opened in compact layout: this app is wider than a phone. Change it under Layout."
                     reply.optJSONObject("session")?.let { session = it }
+                    val openedAppId = reply.optString("app_id", appId)
                     choices = reply.optJSONArray("choose_window")?.rows()
-                    selectedApp = appId
-                    if (cache.profiles().none { it.optString("app_id") == appId }) {
-                        starterLayouts(appId, when {
-                            appId.contains("firefox") || appId.contains("chrome") -> "browser"
-                            appId.contains("code") || appId.contains("gedit") -> "editor"
-                            appId.contains("terminal") -> "terminal"
-                            appId.contains("impress") -> "presenter"
+                    selectedApp = openedAppId
+                    if (cache.profiles().none { it.optString("app_id") == openedAppId }) {
+                        starterLayouts(openedAppId, when {
+                            openedAppId.contains("firefox") || openedAppId.contains("chrome") -> "browser"
+                            openedAppId.contains("code") || openedAppId.contains("gedit") -> "editor"
+                            openedAppId.contains("terminal") -> "terminal"
+                            openedAppId.contains("impress") -> "presenter"
                             else -> "universal"
                         }).forEach { cache.save(it) }
                         profileVersion++
                     }
-                    chosenLayout = cache.selected(appId)
-                    persist(layout.copyJson().put("recent", JSONArray((listOf(appId) + layout.optJSONArray("recent").strings().filterNot { it == appId }).take(20))))
+                    chosenLayout = cache.selected(openedAppId)
+                    persist(layout.copyJson().put("recent", JSONArray((listOf(openedAppId) + layout.optJSONArray("recent").strings().filterNot { it == openedAppId }).take(20))))
                     visit("app")
                 } else note = reply?.optString("error") ?: "Connection lost · launch was not retried"
             } finally { busy = false; launching = null }

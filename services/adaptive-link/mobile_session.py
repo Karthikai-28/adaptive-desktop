@@ -330,10 +330,12 @@ class MobileSession:
                     self.last_fit.pop(wid, None)
                 self.canvas = (min(4096, max(self.canvas[0], right)), min(4096, max(self.canvas[1], bottom)))
 
-    async def spawn(self, app_id, name, files=()):
+    async def spawn(self, app_id, name, files=(), agent_session=""):
         """Start one catalog app on this display through the launch helper."""
         env = dict(self.env, **phone_form.environment(self.scale, self.choices.mode(app_id)), ADAPTIVE_PHONE_SHORT=str(min(self.size)),
                    ADAPTIVE_PHONE_PROFILE=self.choices.profile(app_id))
+        if agent_session:
+            env["ADAPTIVE_CLAUDE_SESSION"] = agent_session
         process = await asyncio.create_subprocess_exec(sys.executable, str(Path(__file__).with_name("mobile_launch.py")), app_id, *files,
             env=env, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL, start_new_session=True)
         self.processes.append(process)
@@ -512,7 +514,7 @@ class MobileDesktop:
         apps = [dict(app, compatibility=known[app["id"]]["result"]) if app["id"] in known else app for app in catalog]
         return {"ok": True, "apps": apps, "session": s.public() if s else None}
 
-    async def launch(self, s, app_id, new=False, files=(), take=False):
+    async def launch(self, s, app_id, new=False, files=(), take=False, agent_session=""):
         self.permit()
         catalog = await self.catalog()
         app = next((a for a in catalog if a["id"] == app_id), None)
@@ -543,7 +545,7 @@ class MobileDesktop:
                 return {"ok": False, "pending": True, "session": s.public(),
                         "error": f"{app['name']} is still open on the laptop. Answer it there, then try again."}
             self.link.audit.write(s.owner, "mobile-launch", f"{app_id} moved from the laptop")
-        instance = await s.spawn(app_id, app["name"], files)
+        instance = await s.spawn(app_id, app["name"], files, agent_session)
         s.selected_app, s.selected = app_id, 0
         before = {w["id"] for w in s.windows}
         found = []
@@ -554,11 +556,11 @@ class MobileDesktop:
             if found:
                 await s.focus(found[0]["id"])
                 break
-        if not found and s.choices.mode(app_id) == "phone" and not s.choices.chosen(app_id):
+        if not agent_session and not found and s.choices.mode(app_id) == "phone" and not s.choices.chosen(app_id):
             task = asyncio.create_task(self.watch_fit(s, app_id, before))
             self.fitting.add(task)
             task.add_done_callback(self.fitting.discard)
-        if found and not existing and not files and await self.too_wide(s, found[0]["id"]):
+        if not agent_session and found and not existing and not files and await self.too_wide(s, found[0]["id"]):
             # Its smallest window is wider than the phone at full scale: the
             # first launch learns the compact layout and starts it again so.
             # It has only just opened, so closing it loses nothing.
@@ -632,6 +634,15 @@ class MobileDesktop:
                 if not app_id:
                     raise ValueError("choose an application from the drawer and open this file from its file picker")
                 return await self.launch(s, app_id, files=[str(path)])
+            if op == "launch" and str(body.get("app_id", "")).startswith("claude-session:"):
+                self.permit("allow_exec")
+                self.permit("claude")
+                selected = body["app_id"].split(":", 1)[1]
+                if not re.fullmatch(r"claude(?:-\d+)?", selected) or not any(
+                        row['tmux'] == selected for row in self.link.claude.snapshot()):
+                    raise ValueError("That Claude session is unavailable")
+                return dict(await self.launch(s, "adaptive-agent-claude.desktop", new=True, agent_session=selected),
+                            app_id="adaptive-agent-claude.desktop")
             if op == "launch":
                 return await self.launch(s, body.get("app_id"), body.get("new_window") is True, take=body.get("take") is True)
             if op == "layout":

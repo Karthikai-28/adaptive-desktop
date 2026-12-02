@@ -2074,6 +2074,7 @@ async def daemon_checks(sandbox, check):
 
 
 def inner(sandbox, check):
+    subprocess.run([sys.executable, str(REPO / "scripts/verify-claude-bridge.py"), "--http"], check=True)
     pure_checks(check)
     asyncio.run(office_follow_checks(check))
     import verify_link_workspace

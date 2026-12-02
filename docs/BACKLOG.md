@@ -728,6 +728,15 @@ comparing the set of methods before and after and by the sandboxes above.
 
 ## Milestone 17 — Adaptive Link: the computer from your phone
 
+- ✅ Desk Panel and Claude bridge implemented: ordered laptop-owned tiles, charging
+  entry, OLED care, focus bridge, session notices, exact tmux attachment and signed
+  per-device permission answers. Pure and real Unix/HTTP hook checks pass; full Link checks, exact-session
+  launcher tests and nested-shell focus controls pass. Android builds and its
+  emulator verifies charging/unplug, card rendering and all three answers. See `docs/ADAPTIVE_LINK.md` for commands and checks.
+- 🔬 Desk Panel live acceptance: OnePlus charging/unplug, reconnect, lock/PIN,
+  overnight display, real Claude terminal-vs-phone race and session rule reuse.
+  Emulator results are recorded separately from these physical checks.
+
 - 🔬 **Launcher Home (2026-10-30):** pins and All Apps share one grid sized from
   the screen and text size, the dock stays on screen and shrinks together, laptop
   icons arrive at 192 px and fill tiles evenly. Checked on the emulator at phone,

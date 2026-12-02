@@ -217,6 +217,8 @@ def main():
     if info is None:
         raise ValueError("application is no longer installed")
     argv = arguments(info.get_string("Exec"), info.get_name(), info.get_filename(), info.get_string("Icon") or "", sys.argv[2:])
+    if app_id == 'adaptive-agent-claude.desktop' and os.environ.get('ADAPTIVE_CLAUDE_SESSION'):
+        argv += ['--session', os.environ['ADAPTIVE_CLAUDE_SESSION']]
     if exclusive(argv, app_id) and shares(os.environ) and holding(app_id, os.environ["ADAPTIVE_MOBILE_ROOT"])["laptop"]:
         # It would hand itself to the laptop's copy and open there.
         raise ValueError("open on the laptop")

@@ -30,6 +30,12 @@ for pair in Xvfb:xvfb xfwm4:xfwm4 dbus-daemon:dbus xauth:xauth xprop:x11-utils; 
         echo "note: phone apps need ${pair%%:*} (sudo apt install ${pair#*:})"
 done
 
+python3 "$REPO/scripts/install-claude-hooks.py"
+# Upgrade the installed agent launcher with exact-session attachment, when present.
+if [ -f "$HOME/.local/bin/adaptive-agent" ]; then
+    install -m 755 "$REPO/terminal/agent.py" "$HOME/.local/bin/adaptive-agent"
+fi
+
 mkdir -p "$UNIT_DIR"
 adaptive_render "$REPO/services/adaptive-link.service" "$UNIT_DIR/adaptive-link.service"
 systemctl --user daemon-reload

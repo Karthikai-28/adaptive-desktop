@@ -4,6 +4,7 @@
     adaptive-agent claude            a session not already open on this screen
     adaptive-agent claude --new      always a new session
     adaptive-agent claude DIR        a new session starts in DIR
+    adaptive-agent claude --session NAME  attach only to this existing session
 
 Each agent runs inside a private tmux server (socket "adaptive-agents"), in
 the owner's login shell with the laptop's own environment, wherever it was
@@ -153,6 +154,13 @@ def main():
     if not args or args[0] not in AGENTS or args[0] in ("-h", "--help"):
         raise SystemExit(__doc__.strip())
     agent, rest = args[0], args[1:]
+    selected = None
+    if '--session' in rest:
+        index = rest.index('--session')
+        if index + 1 >= len(rest):
+            raise SystemExit('Missing session')
+        selected = rest[index + 1]
+        del rest[index:index + 2]
     new = "--new" in rest
     folders = [a for a in rest if a != "--new"]
     folder = Path(folders[0]).expanduser().resolve() if folders else None
@@ -167,7 +175,9 @@ def main():
                                capture_output=True, text=True, stdin=subprocess.DEVNULL)
         if probe.returncode:
             raise SystemExit(f"{agent} is not installed for {env['USER']}")
-    name = choose(agent, new, folder, env)
+    if selected is not None and selected not in sessions(agent, env):
+        raise SystemExit('That agent session has ended')
+    name = selected or choose(agent, new, folder, env)
     attach = ["tmux", "-L", SOCKET, "-f", str(config_file()), "attach-session", "-t", name]
     here = {k: v for k, v in os.environ.items() if not k.startswith("TMUX")}
     if sys.stdin.isatty() and sys.stdout.isatty() and os.environ.get("ADAPTIVE_AGENT_WINDOW") != "1":

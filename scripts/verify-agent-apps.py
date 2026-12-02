@@ -101,6 +101,15 @@ with tempfile.TemporaryDirectory(prefix="adaptive-agent-") as temporary:
         record = Path(str(out) + ".terminal").read_text().split()
         assert record[1:4] == ["--title", "Claude", "Code"] and record[4] == "4", record
         assert record[5:7] == ["-x", "tmux"] and record[-2:] == ["-t", "claude-4"], record
+        count = len(agent.sessions("claude", env))
+        attached = subprocess.run([sys.executable, str(REPO / "terminal/agent.py"), "claude", "--session", "claude-2"],
+                                  stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20)
+        assert attached.returncode == 0, attached.stderr
+        assert Path(str(out) + ".terminal").read_text().split()[-2:] == ["-t", "claude-2"]
+        assert len(agent.sessions("claude", env)) == count
+        missing = subprocess.run([sys.executable, str(REPO / "terminal/agent.py"), "claude", "--session", "claude-999"],
+                                stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20)
+        assert missing.returncode != 0 and len(agent.sessions("claude", env)) == count
         assert agent.AGENTS.keys() == {"agy", "claude"}
         print("PASS adaptive-agent: laptop environment, shared sessions, one terminal per screen")
     finally:

@@ -113,6 +113,7 @@ def screens(check, adb, device, control, build_env, sandbox):
     sh("install", "-r", str(APP / "app/build/outputs/apk/debug/app-debug.apk"), timeout=180)
     on_emulator = device.startswith("emulator-")
     if on_emulator:
+        sh("shell", "dumpsys", "battery", "unplug")
         # Beside it, the test's own package: it is what tells the app to use
         # the stand-in for Google. Nothing outside the app can tell it that.
         sh("install", "-r", "-t", str(APP / "app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"), timeout=180)
@@ -311,7 +312,7 @@ def screens(check, adb, device, control, build_env, sandbox):
     sh("logcat", "-c")
     # LINK_ANDROID_ONLY=office: pair by code and go straight to the office.
     office_only = os.environ.get("LINK_ANDROID_ONLY") == "office"
-    if on_emulator and not office_only:
+    if on_emulator and not office_only and os.environ.get("LINK_ANDROID_ONLY") != "desk":
         # ------------------------------------------ by account, no code
         signed_in_as("someone-else@example.com")
         open_app()
@@ -340,6 +341,38 @@ def screens(check, adb, device, control, build_env, sandbox):
         step(has("Use a pairing code instead") or has("Scan pairing code"), "first run: unlocked with the screen lock")
         tap("Use a pairing code instead")
         step(pair_by_code(), "code: a typed pairing code pairs the phone")
+
+    if os.environ.get("LINK_ANDROID_ONLY") == "desk":
+        from concurrent.futures import ThreadPoolExecutor
+        layout = sandbox / "home/.config/adaptive-desktop/link/desk.json"
+        layout.parent.mkdir(parents=True, exist_ok=True)
+        layout.write_text(json.dumps({"tiles": ["claude", "usage"], "night_start": 7, "night_end": 7, "idle_seconds": 120}))
+        control.call("POST", "/configure", {"claude": True, "allow_exec": True})
+        sh("shell", "dumpsys", "battery", "set", "ac", "1")
+        step(until(lambda: "DeskActivity" in focused(), 25), "desk: charging and connected opens the panel")
+        step(has("Claude") and has("Usage"), "desk: configured tiles render")
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            for choice, button in (("deny", "Deny"), ("allow", "Allow"), ("session", "For session")):
+                pending = pool.submit(control.call, "POST", "/claude/ask", {
+                    "session_id": "desk-fixture", "cwd": "/tmp/desk-fixture", "tool_name": "Bash",
+                    "tool_input": {"command": "echo desk-fixture"}, "at": time.time(),
+                    "permission_suggestions": [{"type": "addRules", "behavior": "allow", "destination": "localSettings",
+                                               "rules": [{"toolName": "Bash", "ruleContent": "echo desk-fixture"}]}]}, timeout=125)
+                step(until(lambda: has("echo desk-fixture", "Allow", "Deny"), 20), "claude: permission card renders")
+                tap(button, exact=True, wait=2)
+                if choice != "deny":
+                    sh("shell", "input", "text", PIN)
+                    sh("shell", "input", "keyevent", "KEYCODE_ENTER")
+                result = pending.result(timeout=125)
+                step(result.get("behavior") == ("deny" if choice == "deny" else "allow"), f"claude: {choice} returns the signed decision")
+                if choice == "session":
+                    step(result.get("updatedPermissions", [{}])[0].get("destination") == "session", "claude: permission is session scoped")
+                step(until(lambda: not has("echo desk-fixture")), "claude: answered card is withdrawn")
+        sh("shell", "dumpsys", "battery", "unplug")
+        step(until(lambda: "DeskActivity" not in focused()), "desk: unplug returns to the previous screen")
+        sh("shell", "locksettings", "clear", "--old", PIN)
+        sh("shell", "dumpsys", "battery", "reset")
+        return
 
     if not office_only:
         # ------------------------------------------------ the mobile desktop
@@ -1200,7 +1233,7 @@ def main():
         encoded = base64.urlsafe_b64encode(json.dumps(offer).encode()).decode()
         # LINK_ANDROID_ONLY=office: the screens below pair through the app itself; the full
         # instrumented run is left out.
-        if os.environ.get("LINK_ANDROID_ONLY") not in ("office", "refresh"):
+        if os.environ.get("LINK_ANDROID_ONLY") not in ("office", "refresh", "desk"):
             # The owner's part: when the phone asks, compare and press Pair.
             seen = {}
 

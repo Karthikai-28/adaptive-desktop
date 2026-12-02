@@ -129,6 +129,8 @@
         </service>
         <!-- One-tap actions without opening the app: a home-screen widget
              and quick-settings tiles (QuickActions.kt). -->
+        <activity android:name=".ClaudeAskActivity" android:exported="false" />
+        <activity android:name=".DeskActivity" android:exported="false" />
         <receiver android:name=".QuickReceiver" android:exported="false" />
         <receiver android:name=".OfficeAlertReceiver" android:exported="false" />
         <receiver android:name=".StatusWidget" android:exported="true" android:label="Computer status">

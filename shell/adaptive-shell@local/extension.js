@@ -1008,6 +1008,18 @@ class AdaptiveShellV16 {
     _installShellActions() {
         try {
             this._shellActions = new ShellActions.ShellActions({
+                focusTimer: (action, seconds) => {
+                    const timer = this._dynamicIsland?._backend?.timers;
+                    if (!timer)
+                        return JSON.stringify({error: 'Focus timer unavailable'});
+                    if (action === 'start' && seconds >= 60 && seconds <= 14400)
+                        timer.start(seconds, 'Focus Timer');
+                    else if (action === 'stop')
+                        timer.reset();
+                    else if (action !== 'read')
+                        return JSON.stringify({error: 'Invalid timer action'});
+                    return JSON.stringify(timer.getState());
+                },
                 clipboard: this._clipboardHistory,
                 snapshots: this._snapshots,
                 screenText: this._screenText,
