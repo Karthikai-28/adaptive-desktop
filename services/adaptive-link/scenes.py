@@ -157,7 +157,7 @@ def doctor(status):
     pydeps = Path(__file__).resolve().parent.parent.parent / ".local" / "link-pydeps"
     video = (pydeps / "aiortc").is_dir() or importlib.util.find_spec("aiortc") is not None
     check("Video, sound and away", video, "ready" if video else "aiortc is not installed",
-          "pip install --target .local/link-pydeps aiortc")
+          "pip install --target .local/link-pydeps -r services/adaptive-link/requirements-direct.txt")
     import camera
     check("Phone as webcam", camera.find_device() is not None, camera.find_device() or "the virtual camera is not installed",
           "scripts/install-link-camera.sh")

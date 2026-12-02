@@ -309,8 +309,10 @@ The daemon needs `aiohttp` and `cryptography` (`pip install --user aiohttp
 cryptography`), `xdotool` and `xclip`. The direct connection used away from
 home, and the screen as video, need `aiortc`, kept apart from the system's
 Python packages because it brings newer versions of some of them:
-`pip install --target .local/link-pydeps aiortc`. Without it the link works
-on the local network only and the screen is sent a picture at a time.
+`pip install --target .local/link-pydeps -r services/adaptive-link/requirements-direct.txt`.
+That file also keeps cryptography below 51, whose OpenSSL 4.1 leaves aiortc
+1.15 unable to finish a connection. Without aiortc the link works on the
+local network only and the screen is sent a picture at a time.
 
 ## What the phone can do
 
