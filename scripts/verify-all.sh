@@ -27,7 +27,18 @@ step() {
         failed+=("$name")
     fi
 }
-quiet() { "$@" >/tmp/adaptive-verify.$$ 2>&1 || { tail -40 /tmp/adaptive-verify.$$; rm -f /tmp/adaptive-verify.$$; return 1; }; rm -f /tmp/adaptive-verify.$$; }
+# On failure: every FAIL line (a long check's can be far above its last 40
+# lines), then the last 40 lines.
+quiet() {
+    "$@" >/tmp/adaptive-verify.$$ 2>&1 || {
+        grep -E '^[[:space:]]*FAIL[[:space:]]' /tmp/adaptive-verify.$$ | head -20
+        echo "--- last 40 lines"
+        tail -40 /tmp/adaptive-verify.$$
+        rm -f /tmp/adaptive-verify.$$
+        return 1
+    }
+    rm -f /tmp/adaptive-verify.$$
+}
 
 shell_syntax() {
     local module
