@@ -133,6 +133,18 @@
         <activity android:name=".DeskActivity" android:exported="false" />
         <receiver android:name=".QuickReceiver" android:exported="false" />
         <receiver android:name=".OfficeAlertReceiver" android:exported="false" />
+        <receiver android:name=".FocusWidget" android:exported="true" android:label="Focus timer">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_focus_info" />
+        </receiver>
+        <receiver android:name=".SessionsWidget" android:exported="true" android:label="Claude sessions">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_sessions_info" />
+        </receiver>
         <receiver android:name=".StatusWidget" android:exported="true" android:label="Computer status">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

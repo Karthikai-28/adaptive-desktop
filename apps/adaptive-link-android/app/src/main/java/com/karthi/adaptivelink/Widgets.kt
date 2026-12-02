@@ -52,12 +52,17 @@ abstract class LinkWidgetBase : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = refresh(context, null)
 
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == TAP) refresh(context, intent.getStringExtra(WHAT)) else super.onReceive(context, intent)
+        if (intent.action == TAP) {
+            if (intent.getStringExtra(WHAT) != null && !WidgetTarget.matches(intent.getStringExtra(WidgetTarget.EXTRA), Store(context).computer?.fingerprint)) return
+            refresh(context, intent.getStringExtra(WHAT))
+        } else super.onReceive(context, intent)
     }
 
     /** A tap on part of the widget, delivered back to this widget's own class. */
     protected fun tap(context: Context, what: String): PendingIntent = PendingIntent.getBroadcast(
-        context, what.hashCode(), Intent(context, javaClass).setAction(TAP).putExtra(WHAT, what),
+        context, what.hashCode(), Intent(context, javaClass).setAction(TAP).putExtra(WHAT, what)
+            .setData(android.net.Uri.parse("adaptive-widget://tap/${Store(context).computer?.fingerprint.orEmpty()}/${android.net.Uri.encode(what)}"))
+            .putExtra(WidgetTarget.EXTRA, Store(context).computer?.fingerprint.orEmpty()),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
     protected fun open(context: Context): PendingIntent = PendingIntent.getActivity(
@@ -70,7 +75,7 @@ abstract class LinkWidgetBase : AppWidgetProvider() {
         /** Draw every widget again: the computer changed, or the owner's buttons did. */
         fun refreshAll(context: Context) {
             for (kind in listOf(StatusWidget::class.java, MediaWidget::class.java, ControlsWidget::class.java,
-                UsageWidget::class.java, AppsWidget::class.java)) {
+                UsageWidget::class.java, AppsWidget::class.java, FocusWidget::class.java, SessionsWidget::class.java)) {
                 val ids = AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, kind))
                 if (ids.isNotEmpty()) context.sendBroadcast(Intent(context, kind).setAction(TAP))
             }
@@ -95,7 +100,7 @@ class UsageWidget : LinkWidgetBase() {
         fun refresh(context: Context) {
             val ids = AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, UsageWidget::class.java))
             if (ids.isNotEmpty()) context.sendBroadcast(Intent(context, UsageWidget::class.java)
-                .setAction(LinkWidgetBase.TAP).putExtra(LinkWidgetBase.WHAT, "look"))
+                .setAction(LinkWidgetBase.TAP))
         }
     }
 
@@ -114,7 +119,8 @@ class UsageWidget : LinkWidgetBase() {
         val views = RemoteViews(context.packageName, R.layout.widget_usage)
         val computer = Store(context).computer
         val cache = computer?.let { UsageCache(context, it.fingerprint) }
-        val fresh = client?.get("/v1/ai-usage")?.takeIf { UsageState.valid(it) }
+        val fresh = client?.takeIf { it.computer.fingerprint == computer?.fingerprint }
+            ?.get("/v1/ai-usage")?.takeIf { UsageState.valid(it) }
         if (fresh != null) cache?.save(fresh)
         val usage = fresh ?: cache?.read()
         listOf(
@@ -156,10 +162,12 @@ class UsageRefreshJob : JobService() {
                 val manager = AppWidgetManager.getInstance(this@UsageRefreshJob)
                 val ids = manager.getAppWidgetIds(ComponentName(this@UsageRefreshJob, UsageWidget::class.java))
                 if (ids.isNotEmpty()) {
+                    val target = Store(this@UsageRefreshJob).computer?.fingerprint.orEmpty()
                     val client = Link.client(this@UsageRefreshJob)
                     val reached = client != null && (withTimeoutOrNull(12_000) { client.host != null || client.connect() != null } ?: false)
+                    if (!WidgetTarget.matches(target, Store(this@UsageRefreshJob).computer?.fingerprint)) return@launch
                     val views = UsageWidget().draw(this@UsageRefreshJob, client?.takeIf { reached || it.host != null })
-                    manager.updateAppWidget(ids, views)
+                    if (WidgetTarget.matches(target, Store(this@UsageRefreshJob).computer?.fingerprint)) manager.updateAppWidget(ids, views)
                 }
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled
             } catch (_: Exception) {
@@ -222,9 +230,12 @@ class StatusWidget : LinkWidgetBase() {
 class MediaWidget : LinkWidgetBase() {
     override suspend fun draw(context: Context, client: LinkClient?): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_media)
-        val player = client?.get("/v1/media")?.optJSONArray("players")?.optJSONObject(0)
+        val media = client?.get("/v1/media")
+        val player = media?.optJSONArray("players")?.optJSONObject(0)
         views.setTextViewText(R.id.media_title, when {
             client == null -> "The computer cannot be reached"
+            media == null -> "Media unavailable · tap to retry"
+            media.has("error") -> media.optString("error")
             player == null -> "Nothing is playing"
             else -> player.optString("title").ifBlank { player.optString("name") }
         })
@@ -238,9 +249,9 @@ class MediaWidget : LinkWidgetBase() {
     }
 
     override suspend fun tapped(context: Context, client: LinkClient, what: String): String? {
-        if (what == "look") return null
+        if (what !in listOf("previous", "play-pause", "next")) return null
         val reply = client.post("/v1/media", JSONObject().put("action", what))
-        return if (reply?.optBoolean("ok") == true) null else "Nothing is playing"
+        return if (reply?.optBoolean("ok") == true) null else reply?.optString("error")?.ifBlank { null } ?: "Could not control playback"
     }
 }
 

@@ -48,6 +48,29 @@ class WidgetInstrumentedTest {
             assertTrue(view.findViewById<TextView>(R.id.usage_reconnect).hasOnClickListeners())
             assertFalse(view.findViewById<TextView>(R.id.usage_state).text.contains("LIVE"))
         }
+        for (widget in listOf(FocusWidget(), SessionsWidget())) {
+            val deskViews = widget.draw(context, null)
+            instrumentation.runOnMainSync {
+                val view = deskViews.apply(context, FrameLayout(context))
+                assertEquals(widget.title, view.findViewById<TextView>(R.id.status_name).text.toString())
+                assertTrue(view.findViewById<TextView>(R.id.status_name).hasOnClickListeners())
+                assertTrue(view.findViewById<View>(R.id.status_root).hasOnClickListeners())
+                assertTrue(view.findViewById<TextView>(R.id.status_detail).text.startsWith("Snapshot"))
+                val density = context.resources.displayMetrics.density
+                val w = (180 * density).toInt(); val h = (90 * density).toInt()
+                view.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+                view.layout(0, 0, w, h)
+                assertTrue(view.findViewById<TextView>(R.id.status_detail).bottom <= h - view.paddingBottom)
+                val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                view.draw(Canvas(bitmap))
+                val output = File(context.getExternalFilesDir(null), "widget-previews").apply { mkdirs() }
+                File(output, "${widget.javaClass.simpleName}.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                bitmap.recycle()
+            }
+        }
+        assertEquals("12:34 remaining", FocusWidget().summary(org.json.JSONObject("""{"status":"RUNNING","formatted":"12:34"}""")))
+        assertEquals("Timer finished", FocusWidget().summary(org.json.JSONObject("""{"status":"EXPIRED"}""")))
+        assertEquals("1 working · 1 waiting", SessionsWidget().summary(org.json.JSONObject("""{"sessions":[{"state":"working"},{"state":"waiting"},{"state":"finished"}]}""")))
     }
     @Test fun savedUsageActuallyPopulatesTheWidgetWithoutNetwork() = runBlocking {
         val isolated = object : android.content.ContextWrapper(context) {
@@ -55,7 +78,12 @@ class WidgetInstrumentedTest {
             override fun getSharedPreferences(name: String, mode: Int) = context.getSharedPreferences("widget-render-$name", mode)
         }
         val computer = Computer("Test laptop", listOf("127.0.0.1"), 47933, 47934, "a".repeat(64))
+        isolated.getSharedPreferences("link", 0).edit().clear().commit()
         Store(isolated).computer = computer
+        val firstTap = QuickActions.intent(isolated, "lock")
+        Store(isolated).computer = computer.copy(fingerprint = "b".repeat(64))
+        assertNotEquals(firstTap, QuickActions.intent(isolated, "lock"))
+        Store(isolated).switchTo(computer.fingerprint)
         UsageCache(isolated, computer.fingerprint).save(org.json.JSONObject("""{"ok":true,"claude":{"stale":true,"windows":[{"label":"5h","used":26},{"label":"Weekly","used":63}]},"gemini":{"stale":false,"windows":[{"label":"24h","used":18}]}}"""))
         val views = UsageWidget().draw(isolated, null)
         instrumentation.runOnMainSync {

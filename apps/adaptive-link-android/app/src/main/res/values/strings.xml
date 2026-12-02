@@ -7,4 +7,6 @@
     <string name="widget_media_description">What the computer is playing, with previous, play and next.</string>
     <string name="widget_controls_description">Your own buttons from the Controls screen.</string>
     <string name="widget_apps_description">Your laptop apps on the phone\'s home screen, each opening in the phone\'s form factor.</string>
+    <string name="widget_focus_description">A snapshot of your computer focus timer. Tap the title to manage it in Desk Panel.</string>
+    <string name="widget_sessions_description">Working and waiting Claude sessions on your computer. Tap the title to open Desk Panel.</string>
 </resources>

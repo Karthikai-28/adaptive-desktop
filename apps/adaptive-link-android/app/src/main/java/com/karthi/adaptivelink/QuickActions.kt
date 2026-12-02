@@ -34,16 +34,19 @@ object QuickActions {
     val NAMES = listOf("lock", "play-pause", "next", "mute", "focus")
 
     /** Do one of them. Returns what to say. */
-    suspend fun run(context: Context, what: String): String {
+    suspend fun run(context: Context, what: String, expectedComputer: String? = null): String {
         val client = Link.client(context) ?: return "Not paired with a computer"
+        if (expectedComputer != null && !WidgetTarget.matches(expectedComputer, client.computer.fingerprint)) return "Computer changed. Tap again."
         return withTimeoutOrNull(15_000) {
             if (client.connect() == null) return@withTimeoutOrNull "Cannot reach ${client.computer.name}"
+            if (Store(context).computer?.fingerprint != client.computer.fingerprint) return@withTimeoutOrNull "Computer changed. Tap again."
             val reply = when (what) {
                 "lock" -> client.post("/v1/power", JSONObject().put("action", "lock"))
                 "play-pause", "next" -> client.post("/v1/media", JSONObject().put("action", what))
                 "mute" -> client.post("/v1/volume", JSONObject().put("action", "mute"))
                 "focus" -> {
                     val on = client.get("/v1/desktop")?.optBoolean("focus") ?: false
+                    if (Store(context).computer?.fingerprint != client.computer.fingerprint) return@withTimeoutOrNull "Computer changed. Tap again."
                     client.post("/v1/desktop", JSONObject().put("action", "focus").put("value", if (on) "off" else "on"))
                         ?.also { it.put("said", if (on) "Focus off" else "Focus on") }
                 }
@@ -61,7 +64,9 @@ object QuickActions {
     private val DONE = mapOf("lock" to "Locked", "play-pause" to "Play / pause", "next" to "Next", "mute" to "Mute")
 
     fun intent(context: Context, what: String): PendingIntent = PendingIntent.getBroadcast(
-        context, NAMES.indexOf(what), Intent(context, QuickReceiver::class.java).setAction(ACTION).putExtra(EXTRA, what),
+        context, NAMES.indexOf(what), Intent(context, QuickReceiver::class.java).setAction(ACTION).putExtra(EXTRA, what)
+            .setData(android.net.Uri.parse("adaptive-widget://quick/${Store(context).computer?.fingerprint.orEmpty()}/$what"))
+            .putExtra(WidgetTarget.EXTRA, Store(context).computer?.fingerprint.orEmpty()),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 }
 
@@ -70,6 +75,7 @@ class QuickReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val what = intent.getStringExtra(QuickActions.EXTRA)
         if (intent.action != QuickActions.ACTION || what !in QuickActions.NAMES) return
+        if (!WidgetTarget.matches(intent.getStringExtra(WidgetTarget.EXTRA), Store(context).computer?.fingerprint)) return
         WidgetRefreshJob.schedule(context, "QuickActions", what)
 
     }

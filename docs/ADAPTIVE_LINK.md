@@ -355,11 +355,14 @@ And without opening the app:
 - **Share** in any other app → *Send to computer*: a link opens in the
   computer's browser, text goes to its clipboard or the project's notes,
   files go to `~/Downloads/Phone`.
-- **Home-screen widgets and quick-settings tiles.** Six widgets: laptop-app shortcuts, quick
+- **Home-screen widgets and quick-settings tiles.** Eight widgets: focus timer, Claude sessions, laptop-app shortcuts, quick
   actions (lock, play/pause, next, mute, focus), the computer's status at a
   glance, AI usage for Claude and Gemini in a compact phone card, what it is
   playing with previous/play/next, and six of your own buttons from the
-  Controls screen. The AI widget keeps its last reading while the laptop is
+  Controls screen. Focus and sessions show snapshots: tap the body to refresh or the
+  title to open Desk Panel, where actions keep their authentication gate. Queued
+  widget actions are bound to the selected computer and discarded if it changes.
+  The AI widget keeps its last reading while the laptop is
   offline, separately for each paired computer. Its explicit **Refresh** and
   **Reconnect** buttons request fresh data or rebuild the connection. It uses a
   minimum 250×220 dp layout (normally 4×3 cells), with readable current/week
