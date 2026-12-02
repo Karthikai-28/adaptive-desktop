@@ -1394,6 +1394,16 @@ async def daemon_checks(sandbox, check):
 
             # ------------------------------------------- the screen as video
             import rtc
+
+            def chosen(peer):
+                """Which kind of address each side's chosen path runs between,
+                as this end sees it: printed when a picture does not arrive."""
+                try:
+                    pairs = {pair for t in peer.getTransceivers()
+                             for pair in t.receiver.transport.transport._connection._nominated.values()}
+                    return ", ".join(f"{p.local_candidate.type}->{p.remote_candidate.type}" for p in pairs) or "none chosen"
+                except Exception as error:  # noqa: BLE001 - only an explanation
+                    return f"unknown ({error!r})"
             from aiortc import RTCPeerConnection, RTCSessionDescription
             viewer = RTCPeerConnection(rtc.configuration(stun=None))
             viewer.addTransceiver("video", direction="recvonly")
@@ -1421,7 +1431,8 @@ async def daemon_checks(sandbox, check):
             # On a miss, say how far the connection got, so a run that fails
             # once on a shared runner leaves something to go on.
             how = "" if size else (f", {viewer.iceConnectionState}/{viewer.connectionState}, "
-                                   f"offer {rtc._kinds(viewer.localDescription.sdp)}, answer {rtc._kinds(video['answer'])}")
+                                   f"offer {rtc._kinds(viewer.localDescription.sdp)}, answer {rtc._kinds(video['answer'])}, "
+                                   f"path {chosen(viewer)}")
             check(size == tuple(video["size"]), f"video: the screen arrives as video ({size}{how})")
             check(control.status()["viewing"] == 1, "video: the computer knows someone is watching")
             closed = await change("/v1/rtc/close", id=video["id"])
@@ -1692,7 +1703,8 @@ async def daemon_checks(sandbox, check):
                     await asyncio.sleep(0.5)
                 how = "" if seen and seen["frames"] > 3 else (
                     f", {caster.iceConnectionState}/{caster.connectionState}, offer "
-                    f"{rtc._kinds(caster.localDescription.sdp)}, answer {rtc._kinds(shown.get('answer') or '')}")
+                    f"{rtc._kinds(caster.localDescription.sdp)}, answer {rtc._kinds(shown.get('answer') or '')}, "
+                    f"path {chosen(caster)}")
                 check(shown["ok"] and seen["showing"] and seen["frames"] > 3 and seen["size"] == [640, 480],
                       f"phone screen: the phone's screen arrives on the computer ({seen}{how})")
                 # A click in the window, made on this check's own screen, is a tap for the phone.
