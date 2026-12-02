@@ -66,7 +66,7 @@ import control  # noqa: E402
 
 
 SWITCH_NAMES = {"allow_input": "pointer and keyboard", "allow_exec": "commands", "allow_files": "files",
-                "allow_power": "power"}
+                "allow_power": "power", "claude": "Claude bridge"}
 
 
 def describe(state):
@@ -108,6 +108,9 @@ def describe(state):
                                       ("files", "allow_files"), ("power", "allow_power")) if config[key]]
     lines.append("The phone may: see the screen, media, clipboard, notifications"
                  + (", " + ", ".join(allowed) if allowed else ""))
+    lines.append("Claude bridge: " + ("on" if config.get("claude") else "off")
+                 + (", away only" if config.get("claude_away_only") else "")
+                 + (", authenticate every Allow" if config.get("claude_auth_all") else ""))
     if config["allow_input"] and not config["allow_exec"]:
         lines.append("  Note: with pointer and keyboard on, commands can still be typed into a terminal.")
     lines.append("Phone camera as webcam: " + (state["camera"] or "not installed (scripts/install-link-camera.sh)"))
@@ -185,7 +188,7 @@ def main(argv=None):
     phone = sub.add_parser("phone")
     phone.add_argument("name")
     phone.add_argument("verb", choices=["allow", "deny"])
-    phone.add_argument("what", choices=["input", "exec", "files", "power"])
+    phone.add_argument("what", choices=["input", "exec", "files", "power", "claude"])
     setup = sub.add_parser("setup")
     setup.add_argument("file", nargs="?", help="a JSON file with the five values, instead of typing them")
     relay = sub.add_parser("relay")
@@ -195,8 +198,11 @@ def main(argv=None):
     wake.add_argument("state", nargs="?", choices=["on", "off"])
     allow = sub.add_parser("allow")
     allow.add_argument("what", choices=["input", "exec", "files", "power", "account", "auto-approve", "notifications",
-                                        "clipboard", "proximity"])
+                                        "clipboard", "proximity", "claude"])
     allow.add_argument("state", choices=["on", "off"])
+    claude = sub.add_parser("claude")
+    claude.add_argument("setting", choices=["away-only", "preview", "auth-all"])
+    claude.add_argument("state", choices=["on", "off"])
     args = parser.parse_args(argv)
 
     try:
@@ -229,10 +235,12 @@ def main(argv=None):
             state = control.call("POST", "/enable", {"enabled": args.action == "on"})
             # One line: this is also what the palette shows in a notification.
             print(describe(state)[0])
+        elif args.action == "claude":
+            control.call("POST", "/configure", {"claude_" + args.setting.replace("-", "_"): args.state == "on"})
         elif args.action == "allow":
             key = {"account": "account_enroll", "auto-approve": "auto_approve_account",
                    "notifications": "send_notifications", "clipboard": "sync_clipboard",
-                   "proximity": "proximity_lock"}.get(
+                   "proximity": "proximity_lock", "claude": "claude"}.get(
                 args.what, f"allow_{args.what}")
             state = control.call("POST", "/configure", {key: args.state == "on"})
             print("\n".join(describe(state)))

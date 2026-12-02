@@ -370,6 +370,7 @@ fun PairScreen(activity: MainActivity, onIsland: () -> Unit = {}, onPaired: () -
 private data class Tile(val page: Page, val label: String, val detail: String, val icon: ImageVector)
 
 private val TILES = listOf(
+    Tile(Page.Desk, "Desk Panel", "Charging companion", Icons.Filled.Computer),
     Tile(Page.Office, "Office", "Your AI team", Icons.Filled.Groups),
     Tile(Page.Screen, "Screen", "See and control", Icons.Filled.DesktopWindows),
     Tile(Page.Trackpad, "Trackpad", "Pointer and keyboard", Icons.Filled.Mouse),

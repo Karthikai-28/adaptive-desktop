@@ -47,6 +47,8 @@ import alerts
 import camera
 import cloud
 import companion
+import claude_bridge
+import desk
 import desktop
 import identity
 import inputs
@@ -78,7 +80,9 @@ EVENT_KINDS = {"notification": "send_notifications", "alert": None, "clipboard":
                # Something the computer offers to do, for the phone to say yes to with one tap.
                "offer": None,
                # The Agent Office's alerts (office_gateway.follow): the office takes the commands switch.
-               "office": office_gateway.SWITCH}
+               "office": office_gateway.SWITCH,
+               "claude-ask": ("claude", "allow_exec"), "claude-withdraw": "claude",
+               "claude-done": "claude", "claude-waiting": "claude", "claude-sessions": "claude"}
 # What a phone may ask to be kept told about (/v1/watch): how to read each, and how often to look.
 WATCHED = {
     "status": (lambda: desktop.status(), 5), "media": (lambda: {"players": desktop.players(), "volume": desktop.volume()}, 2),
@@ -193,6 +197,7 @@ class Link:
         self._undo = None   # a change waiting for the phone to keep it
         # What the computer tells the phone without being asked (alerts.py).
         self.events = alerts.Events()
+        self.claude = claude_bridge.Bridge(self.events, self.config, lambda: self.phones)
         self.presenter = presenter.PresenterEngine(input_sender=self.input.send, events_notifier=self.events.add)
         self._watchers = []
         # The owner's relay, if they run one, and the screen as video (media.py).
@@ -253,6 +258,7 @@ class Link:
                           asyncio.ensure_future(usb_link.watch(self.port, lambda what: self.audit.write("-", "usb", what)))]
 
     async def stop(self):
+        self.claude.close()
         await self.mobile.close()
         await self.office.close()
         await self.workspace.close()
@@ -428,6 +434,12 @@ class Link:
         add.add_get("/v1/log", self.h_log)
         add.add_get("/v1/events", self.h_events)
         add.add_post("/v1/approve", self.h_approve)
+        add.add_get("/v1/claude/sessions", self.h_claude_sessions)
+        add.add_post("/v1/claude/answer", self.h_claude_answer)
+        add.add_get("/v1/focus", self.h_focus)
+        add.add_post("/v1/focus", self.h_focus)
+        add.add_get("/v1/desk", self.h_desk)
+        add.add_post("/v1/desk", self.h_desk)
         add.add_post("/v1/phone/state", self.h_phone_state)
         add.add_post("/v1/phone/sms", self.h_phone_sms)
         add.add_post("/v1/phone/call", self.h_phone_call)
@@ -1188,6 +1200,44 @@ class Link:
     async def h_log(self, _request):
         return web.json_response({"entries": self.audit.tail(100)})
 
+    async def h_claude_sessions(self, request):
+        if not self._allowed("claude"):
+            return json_error(403, "Claude link is off")
+        return web.json_response({"sessions": self.claude.snapshot()})
+
+    async def h_claude_answer(self, request):
+        if not self._allowed("claude") or not self._allowed("allow_exec"):
+            return json_error(403, "Claude approvals are off")
+        data = await read_json(request)
+        ok = self.claude.answer(data, request["phone"])
+        if ok:
+            self.audit.write(request["peer"], "claude-answer", str(data.get("choice", "")))
+        return web.json_response({"ok": ok})
+
+    async def h_focus(self, request):
+        action, seconds = "read", 1500
+        if request.method == "POST":
+            if not self._allowed("allow_input"):
+                return json_error(403, "the computer is view-only")
+            data = await read_json(request)
+            action, seconds = data.get("action"), data.get("seconds", 1500)
+            if action not in ("start", "stop") or type(seconds) is not int or not 60 <= seconds <= 14400:
+                return json_error(400, "invalid focus action")
+            self.audit.write(request["peer"], "focus", action)
+        return web.json_response(await asyncio.to_thread(desk.focus, action, seconds))
+
+    async def h_desk(self, request):
+        if request.method == "POST":
+            if not self._allowed("allow_exec"):
+                return json_error(403, "configuration changes are off")
+            try:
+                result = desk.write(self.link_dir, await read_json(request))
+            except ValueError as error:
+                return json_error(400, str(error))
+        else:
+            result = desk.read(self.link_dir)
+        return web.json_response({**result, "locked": await asyncio.to_thread(desktop.locked)})
+
     async def h_events(self, request):
         """The computer's notifications and alerts, as they happen.
 
@@ -1215,6 +1265,8 @@ class Link:
         await ws.prepare(request)
         self._track(ws)
         queue = self.events.listen(wanted)
+        if "claude-ask" in wanted:
+            self.claude.listeners[queue] = request["phone"]["fingerprint"]
         # A phone that says it is here, and is on the computer's own network
         # or its USB cable (not reaching in from elsewhere), counts as present.
         caller = request["phone"]
@@ -1236,10 +1288,13 @@ class Link:
                 item = waiting.result()
                 if may(item["kind"]):
                     await ws.send_json(item)
+                    self.claude.delivered(item, caller["fingerprint"])
         except (ConnectionResetError, asyncio.CancelledError):
             pass
         finally:
             self.events.leave(queue)
+            self.claude.listeners.pop(queue, None)
+            self.claude.revoke()
             if present:
                 self.presence.leave(caller["fingerprint"])
         return ws
@@ -1888,11 +1943,13 @@ class Link:
         fresh = {phone["fingerprint"]: phone for phone in identity.load_phones(self.link_dir)}
         for phone in self.phones:
             phone["deny"] = fresh.get(phone["fingerprint"], phone)["deny"]
+        self.claude.revoke()
         self.audit.write("", "phone-allowed" if allowed else "phone-denied", f"{one['name']}: {switch}")
         return True
 
     async def set_enabled(self, enabled):
         self.config["enabled"] = bool(enabled)
+        self.claude.revoke()
         identity.save_config(self.config, self.link_dir)
         await self.restart_link()
         await self.restart_cloud()
@@ -2177,16 +2234,17 @@ class Link:
 
         async def phone(request):
             data = await read_json(request)
-            done = await self.set_phone_switch(data.get("phone"), f"allow_{data.get('what')}", bool(data.get("allowed")))
+            done = await self.set_phone_switch(data.get("phone"), ("claude" if data.get("what") == "claude" else f"allow_{data.get('what')}"), bool(data.get("allowed")))
             return web.json_response({"ok": done, **self.describe()})
 
         async def configure(request):
             data = await read_json(request)
             for key in ("allow_input", "allow_exec", "allow_files", "allow_power", "allow_public", "notify_on_connect",
                         "account_enroll", "auto_approve_account", "send_notifications", "sync_clipboard",
-                        "proximity_lock"):
+                        "proximity_lock", "claude", "claude_away_only", "claude_preview", "claude_auth_all"):
                 if isinstance(data.get(key), bool):
                     self.config[key] = data[key]
+            self.claude.revoke()
             identity.save_config(self.config, self.link_dir)
             if "account_enroll" in data:
                 await self.restart_cloud()
@@ -2307,6 +2365,15 @@ class Link:
         app.router.add_get("/log", log)
         app.router.add_post("/wake", wake)
         app.router.add_post("/relay", relay)
+        async def claude_event(request):
+            self.claude.event(await read_json(request))
+            return web.json_response({"ok": True})
+
+        async def claude_ask(request):
+            return web.json_response(await self.claude.ask(await read_json(request)))
+
+        app.router.add_post("/claude/event", claude_event)
+        app.router.add_post("/claude/ask", claude_ask)
         app.router.add_post("/approve", approve)
         app.router.add_post("/ring", ring)
         app.router.add_post("/cast", cast)

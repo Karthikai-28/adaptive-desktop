@@ -41,9 +41,10 @@ MAX_CERT_BYTES = 8192
 MAX_PHONES = 5
 # What one device can be denied while the others keep it. A device is never
 # allowed more than the owner's switches for all of them (DEFAULT_CONFIG).
-PHONE_SWITCHES = ("allow_input", "allow_exec", "allow_files", "allow_power")
+PHONE_SWITCHES = ("allow_input", "allow_exec", "allow_files", "allow_power", "claude")
 
 DEFAULT_CONFIG = {
+    "claude": True, "claude_away_only": False, "claude_preview": False, "claude_auth_all": False,
     # Versioned defaults let an upgrade change an old implicit default once
     # without undoing a choice the owner makes afterwards.
     "config_version": 2,

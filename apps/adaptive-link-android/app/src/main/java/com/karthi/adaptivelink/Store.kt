@@ -148,7 +148,7 @@ class Store(context: Context) {
 
     /** Whether anything needs the phone to stay connected to the computer. */
     val listens: Boolean
-        get() = computerAlerts || computerNotifications || syncClipboard || findPhone || approvals || presence ||
+        get() = computer != null || computerAlerts || computerNotifications || syncClipboard || findPhone || approvals || presence ||
             phoneMessages || copyPhotos || remoteNotification || castFromComputer || officeAlerts
 
     /** The last thing the computer said that this phone has shown. */

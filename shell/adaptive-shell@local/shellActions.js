@@ -33,6 +33,11 @@ const XML = `
       <arg type="s" name="action" direction="in"/>
       <arg type="b" name="handled" direction="out"/>
     </method>
+    <method name="FocusTimer">
+      <arg type="s" name="action" direction="in"/>
+      <arg type="u" name="seconds" direction="in"/>
+      <arg type="s" name="json" direction="out"/>
+    </method>
     <method name="ListWindows">
       <arg type="s" name="json" direction="out"/>
     </method>
@@ -87,11 +92,16 @@ var ShellActions = class ShellActions {
     // if it failed to start; its methods then answer as unavailable.
     constructor(services = {}) {
         this._export = null;
+        this._focusTimer = services.focusTimer || null;
         this._clipboard = services.clipboard || null;
         this._snapshots = services.snapshots || null;
         this._screenText = services.screenText || null;
         this._dropdown = services.dropdown || null;
         this._rosNewPackage = services.rosNewPackage || null;
+    }
+
+    FocusTimer(action, seconds) {
+        return this._focusTimer ? this._focusTimer(action, seconds) : JSON.stringify({error: "Focus timer unavailable"});
     }
 
     attach() {

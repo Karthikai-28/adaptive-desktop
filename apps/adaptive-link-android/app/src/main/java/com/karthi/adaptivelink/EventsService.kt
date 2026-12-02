@@ -144,6 +144,7 @@ class EventsService : Service() {
 
     override fun onDestroy() {
         Ringer.stop(this)
+        DeskMode.connected(this, false)
         scope.cancel()
         runCatching { unregisterReceiver(screenLockReceiver) }
         runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(networkCallback) }
@@ -167,6 +168,7 @@ class EventsService : Service() {
         "sms-send".takeIf { store.phoneMessages },
         "cast".takeIf { store.castFromComputer }, "phone-input".takeIf { store.castFromComputer },
         "office".takeIf { store.officeAlerts },
+        "claude-ask", "claude-withdraw", "claude-done", "claude-waiting",
     )
 
     private suspend fun listen() {
@@ -184,6 +186,7 @@ class EventsService : Service() {
                     val socket = client.socket(path, object : WebSocketListener() {
                         override fun onOpen(webSocket: WebSocket, response: Response) {
                             opened.set(true)
+                            DeskMode.connected(this@EventsService, true)
                             scope.launch {
                                 client.post("/v1/phone/state", PhoneState.read(this@EventsService))
                                 Outbox.deliver(this@EventsService, client)
@@ -197,12 +200,12 @@ class EventsService : Service() {
                             runCatching { JSONObject(text) }.getOrNull()?.let { runCatching { handle(client, it) } }
                         }
 
-                        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { ended.complete(Unit) }
+                        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { DeskMode.connected(this@EventsService, false); ended.complete(Unit) }
                         override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
                             webSocket.close(1000, null)
                             ended.complete(Unit)
                         }
-                        override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { ended.complete(Unit) }
+                        override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { DeskMode.connected(this@EventsService, false); ended.complete(Unit) }
                     })
                     try {
                         ended.await()
@@ -228,6 +231,7 @@ class EventsService : Service() {
             "cast" -> if (event.optString("title") == "stop") Cast.stop(this) else if (!Cast.showing) Cast.asked(this)
             // What was done in that window, done here - only while the screen is being shown there.
             "phone-input" -> if (Cast.showing) event.optJSONObject("input")?.let { PhoneControl.running?.perform(it) }
+            "claude-ask", "claude-withdraw", "claude-done", "claude-waiting" -> android.os.Handler(mainLooper).post { if (client.computer.fingerprint == Store(this).computer?.fingerprint) ClaudeAsks.handle(this, event) }
             "approve" -> Approval.ask(this, event)
             "approve-done" -> Approval.done(this, event.optString("ask"))
             // a nudge: what is shown comes from the office's own numbered list (OfficeAlerts)

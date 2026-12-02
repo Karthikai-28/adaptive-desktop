@@ -60,11 +60,11 @@ import kotlinx.coroutines.launch
 
 enum class Page {
     Home, Apps, Screen, Trackpad, Ink, Media, Presenter, Run, Files, Camera, Tasks, Devices, Network, Desktop,
-    Bluetooth, DisplaySound, Services, Windows, Controls, Gamepad, Scan, More, Office, Island,
+    Bluetooth, DisplaySound, Services, Windows, Controls, Gamepad, Scan, More, Office, Island, Desk,
 }
 
 /** Apple dark appearance with true OLED black canvas and curated accents. */
-private val Colors = darkColorScheme(
+internal val Colors = darkColorScheme(
     primary = Color(0xFF0A84FF),
     onPrimary = Color.White,
     primaryContainer = Color(0xFF102B48),
@@ -112,6 +112,7 @@ class MainActivity : FragmentActivity() {
     private val screenLockReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action == Intent.ACTION_SCREEN_OFF) {
+                DeskAuth.lock()
                 Store(context).needsUnlock = true
                 unlocked = false
             }
@@ -379,6 +380,7 @@ private fun Pages(
 ) {
     Column(Modifier.fillMaxSize()) {
         when (page) {
+            Page.Desk -> LaunchedEffect(Unit) { activity.startActivity(Intent(activity, DeskActivity::class.java)); go(Page.Home) }
             Page.Home -> Unit
             Page.Island -> IslandSettings(activity) { go(Page.Home) }
             Page.Apps -> AppsPage(activity, client, store) { go(Page.Home) }
