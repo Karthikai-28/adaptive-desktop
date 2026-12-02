@@ -16,6 +16,11 @@ def message(choice, nonce):
     return f"adaptive-link claude\n{choice}\n{nonce}".encode()
 
 
+def valid_time(at):
+    now = time.time()
+    return type(at) in (int, float) and now - 300 <= at <= now + 300
+
+
 def signed(cert, choice, nonce, signature):
     try:
         x509.load_pem_x509_certificate((cert.encode() if isinstance(cert, str) else cert)).public_key().verify(
@@ -80,6 +85,7 @@ class Bridge:
         self.events, self.config, self.phones = events, config, phones
         self.timeout = timeout
         self.sessions = {}
+        self.ended = {}  # retain ordering after removing an ended session from the UI
         self.pending = {}
         self.listeners = {}  # event queue -> paired fingerprint
 
@@ -105,7 +111,10 @@ class Bridge:
         if not ident:
             return
         at = data.get('at', time.time())
-        if not isinstance(at, (int, float)) or abs(at - time.time()) > 300:
+        if not valid_time(at):
+            return
+        self.ended = {k: v for k, v in self.ended.items() if v >= time.time() - 300}
+        if at <= self.ended.get(ident, float('-inf')):
             return
         previous = self.sessions.get(ident)
         if previous and at < previous['at']:
@@ -115,6 +124,9 @@ class Bridge:
             self.withdraw(ident, at)
         if action == 'end':
             self.sessions.pop(ident, None)
+            self.ended[ident] = at
+            if len(self.ended) > 1000:
+                self.ended.pop(min(self.ended, key=self.ended.get))
         else:
             state = {'done': 'finished', 'waiting': 'waiting'}.get(action, 'working')
             item = {'session_id': ident, 'project': Path(str(data.get('cwd') or '.')).name[:100],
@@ -126,6 +138,7 @@ class Bridge:
                 preview = str(data.get('last_assistant_message', '')).split('\n')[0][:200] if self.config.get('claude_preview') else ''
                 self.events.add('claude-' + action, item['project'], preview, data=item)
         self.events.add('claude-sessions', '', keep=False)
+        return self.sessions.get(ident)
 
     def withdraw(self, session, at=float('inf')):
         for pending in list(self.pending.values()):
@@ -144,24 +157,26 @@ class Bridge:
                 pending['future'].set_result({})
 
     async def ask(self, data):
-        listening = any(self.eligible(f) for f in self.listeners.values())
         idle = await asyncio.to_thread(idle_seconds) if self.config.get('claude_away_only') else None
+        listening = any(self.eligible(f) for f in self.listeners.values())
         if not decide(self.config, listening, data.get('tool_name'), idle) or len(self.pending) >= 100:
             return {}
         session = str(data.get('session_id', ''))[:160]
         if not session:
             return {}
         at = data.get('at', time.time())
-        if not isinstance(at, (int, float)) or abs(at - time.time()) > 300:
+        if not valid_time(at):
             return {}
         previous = self.sessions.get(session)
         if previous and at < previous['at']:
             return {}
-        self.event(dict(data, action='ask'))
-        self.sessions[session]['state'] = 'waiting'
+        item = self.event(dict(data, action='ask', at=at))
+        if item is None:
+            return {}
+        item['state'] = 'waiting'
         ident, nonce = secrets.token_hex(16), secrets.token_hex(24)
         future = asyncio.get_running_loop().create_future()
-        self.pending[ident] = {'future': future, 'session': session, 'at': data.get('at', time.time()),
+        self.pending[ident] = {'future': future, 'session': session, 'at': at,
                                'nonce': nonce, 'deadline': time.monotonic() + self.timeout,
                                'recipients': set(), 'suggestions': data.get('permission_suggestions')}
         payload = {'ask': ident, 'nonce': nonce, 'session_id': session,

@@ -138,6 +138,45 @@ async def session_route_checks():
     print('PASS session route: canonical app ID, exact live target, no missing-session launch, command gate')
 
 
+async def lifecycle_checks():
+    from unittest.mock import patch
+    config = {'claude': True, 'allow_exec': True}
+    phone = {'fingerprint': 'phone', 'deny': []}
+    events = alerts.Events()
+    bridge = C.Bridge(events, config, lambda: [phone], timeout=.01)
+    queue = events.listen({'claude-ask'})
+    bridge.listeners[queue] = 'phone'
+    data = {'session_id': 'ended', 'tool_name': 'Read', 'cwd': '/tmp/project'}
+    now = time.time()
+    bridge.event(dict(data, action='end', at=now))
+    bridge.event(dict(data, action='waiting', at=now - 1))
+    assert not bridge.snapshot(), 'late hook resurrected an ended session'
+    assert await bridge.ask(dict(data, at=now - 1)) == {}
+    assert await bridge.ask(dict(data, at=now)) == {}
+    assert queue.empty(), 'late permission request was sent after session end'
+    bridge.event(dict(data, action='start', at=now + 1))
+    assert len(bridge.snapshot()) == 1, 'a newer session start must still work'
+    for invalid in (float('nan'), float('inf'), -float('inf'), True, 10 ** 1000):
+        bad = dict(data, session_id='bad', at=invalid)
+        bridge.event(bad)
+        assert await bridge.ask(bad) == {}
+        assert 'bad' not in bridge.sessions and queue.empty()
+    config['claude_away_only'] = True
+    async def disconnect(*args):
+        bridge.listeners.clear()
+        return 120
+    with patch.object(C.asyncio, 'to_thread', side_effect=disconnect):
+        assert await bridge.ask(dict(data, session_id='away', at=time.time())) == {}
+    assert queue.empty(), 'request was emitted after the last phone disconnected'
+    config['claude_away_only'] = False
+    bridge.listeners[queue] = 'phone'
+    for i in range(200):
+        bridge.event(dict(data, session_id=str(i), at=now + 2))
+    assert await bridge.ask(dict(data, session_id='older', at=now)) == {}
+    assert not bridge.pending and queue.empty()
+    print('PASS lifecycle: ended sessions, invalid timestamps, disconnect during idle check, full session cache')
+
+
 async def http_checks():
     from aiohttp import web, ClientSession, UnixConnector
     from aiohttp.test_utils import TestClient, TestServer
@@ -205,6 +244,7 @@ async def http_checks():
 
 def main():
     asyncio.run(checks())
+    asyncio.run(lifecycle_checks())
     asyncio.run(session_route_checks())
     if "--http" in sys.argv:
         asyncio.run(http_checks())
