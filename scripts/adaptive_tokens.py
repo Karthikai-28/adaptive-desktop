@@ -257,6 +257,8 @@ def handwritten(tokens):
     found = {}
     for path in walk():
         relative = str(path.relative_to(REPO))
+        if relative.startswith("third_party/phonebox/"):
+            continue  # Pinned third-party styles; preserve upstream theme/editor choices.
         if path.suffix not in LINTED or path in generated or relative in tokens.exempt:
             continue
         if path.name.startswith(("verify-", "test-")) or "/test/" in relative or "/androidTest/" in relative:

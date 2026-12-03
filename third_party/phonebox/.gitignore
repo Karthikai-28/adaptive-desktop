@@ -1,0 +1,10 @@
+**/bin/
+**/obj/
+**/build/
+**/node_modules/
+.ui-site/
+ui-test-report/
+**/test-results/
+**/playwright-report/
+**/__pycache__/
+**/TestResults/

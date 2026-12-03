@@ -25,9 +25,9 @@ fi
 "$ADB" -s "$SERIAL" shell cmd statusbar collapse
 "$ADB" -s "$SERIAL" shell appops set com.karthi.adaptivelink SYSTEM_ALERT_WINDOW allow
 trap '"$ADB" -s "$SERIAL" shell appops set com.karthi.adaptivelink SYSTEM_ALERT_WINDOW default >/dev/null' EXIT
-result="$(timeout 180 "$ADB" -s "$SERIAL" shell am instrument -w -e class com.karthi.adaptivelink.IslandInstrumentedTest,com.karthi.adaptivelink.WidgetInstrumentedTest,com.karthi.adaptivelink.DailyCardsInstrumentedTest com.karthi.adaptivelink.test/androidx.test.runner.AndroidJUnitRunner)"
+result="$(timeout 180 "$ADB" -s "$SERIAL" shell am instrument -w -e class com.karthi.adaptivelink.IslandInstrumentedTest,com.karthi.adaptivelink.WidgetInstrumentedTest,com.karthi.adaptivelink.DailyCardsInstrumentedTest,com.karthi.adaptivelink.PhoneboxInstrumentedTest com.karthi.adaptivelink.test/androidx.test.runner.AndroidJUnitRunner)"
 printf '%s\n' "$result"
-[[ "$result" == *"OK (10 tests)"* ]]
+[[ "$result" == *"OK (11 tests)"* ]]
 
 mkdir -p "$REPO/logs/link-widget-previews"
 "$ADB" -s "$SERIAL" pull /sdcard/Android/data/com.karthi.adaptivelink/files/widget-previews/. "$REPO/logs/link-widget-previews/"

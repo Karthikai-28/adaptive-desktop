@@ -389,7 +389,7 @@ private fun Pages(
 ) {
     Column(Modifier.fillMaxSize()) {
         when (page) {
-            Page.Desk -> LaunchedEffect(Unit) { activity.startActivity(Intent(activity, DeskActivity::class.java)); go(Page.Home) }
+            Page.Desk -> LaunchedEffect(Unit) { activity.startActivity(Intent(activity, net.oxog.phonebox.deskpanel.MainActivity::class.java)); go(Page.Home) }
             Page.Home -> Unit
             Page.Island -> IslandSettings(activity) { go(Page.Home) }
             Page.Apps -> AppsPage(activity, client, store) { go(Page.Home) }

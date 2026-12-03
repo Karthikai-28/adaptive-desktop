@@ -58,6 +58,7 @@ PARTS=(
     "file-index|Fifteen-minute home index for the palette|status_unit adaptive-index.timer|$S/install-file-index.sh"
     "power|Power profile follows the charger (only if you turned it on)|status_power|install_power"
     "link|Adaptive Link: this computer from your paired phone|status_unit adaptive-link.service|$S/install-link.sh"
+    "phonebox|Adaptive Link Desk Panel: Phonebox widgets and editor|status_unit adaptive-phonebox.service|$S/install-phonebox.sh"
     "agent-office|Agent Office: Gemini agents managed by Claude (127.0.0.1:8790)|status_agent_office|$S/install-agent-office.sh"
     "air|Air: control the desktop with your hands through the Kinect (Super+G)|status_air|$S/install-air.sh"
     "motion|Kinect Fitness, Arcade and Room: workouts, body games, room events (127.0.0.1:8793)|status_motion|$S/install-kinect-motion.sh"

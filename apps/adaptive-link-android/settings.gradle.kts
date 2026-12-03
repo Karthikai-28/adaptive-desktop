@@ -14,3 +14,5 @@ dependencyResolutionManagement {
 }
 rootProject.name = "AdaptiveLink"
 include(":app")
+include(":phonebox")
+project(":phonebox").projectDir = file("../../third_party/phonebox/android/app")

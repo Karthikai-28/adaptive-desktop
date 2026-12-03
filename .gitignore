@@ -61,3 +61,9 @@ build/fingerprint-*
 .local/air-models/
 .local/libfreenect/
 .local/libfreenect-build/
+
+# Phonebox review, SDK and dependency caches (source is in third_party/phonebox).
+.local/phonebox-*/
+.local/phonebox-*.json
+.local/dotnet10/
+.local/dotnet10-*

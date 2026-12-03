@@ -1260,3 +1260,10 @@ notices but cannot offer the terminal shortcut.
 - Physical OnePlus checks remain separate: real Claude terminal/phone races,
   session permissions, exact-session opening, reconnect after sleep, OxygenOS lock
   behavior and overnight dim/pixel-shift/charging behavior.
+
+## Phonebox Desk Panel
+
+Desk Panel now opens the bundled Phonebox panel: 148 in-panel widgets, 30 templates,
+a visual layout editor, Control Deck, automation and integration providers.
+The full catalog, build/install commands, separate pairing and platform limits are
+in [PHONEBOX.md](PHONEBOX.md). Existing launcher widgets and Mobile Desktop cards remain available.

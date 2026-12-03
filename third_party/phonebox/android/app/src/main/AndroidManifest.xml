@@ -1,0 +1,123 @@
+<?xml version='1.0' encoding='utf-8'?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+
+    
+    <queries>
+        
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
+
+    
+    <application>
+
+        
+        <provider android:name="net.oxog.phonebox.deskpanel.UsbKeyProvider" android:authorities="com.karthi.adaptivelink.phonebox.usb" android:exported="true" android:readPermission="android.permission.DUMP" android:writePermission="android.permission.DUMP" />
+
+        <activity android:name="net.oxog.phonebox.deskpanel.MainActivity" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density" android:exported="true" android:launchMode="singleTask" android:screenOrientation="sensorLandscape" android:theme="@style/phonebox_Theme.DeskPanel" android:label="Desk Panel">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="ersinkoc.github.io" android:pathPrefix="/phonebox/pair" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="phonebox" android:host="pair" />
+            </intent-filter>
+        </activity>
+
+        
+        <activity-alias android:name="net.oxog.phonebox.deskpanel.HomeAlias" android:enabled="false" android:exported="true" android:targetActivity="net.oxog.phonebox.deskpanel.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
+
+        
+        <activity android:name="net.oxog.phonebox.deskpanel.BridgeActivity" android:exported="false" android:label="@string/phonebox_bridge_title" android:theme="@android:style/Theme.Material.NoActionBar" />
+
+        
+        <activity-alias android:name="net.oxog.phonebox.deskpanel.BridgeTilePreferences" android:enabled="false" android:exported="true" android:targetActivity="net.oxog.phonebox.deskpanel.BridgeActivity">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
+            </intent-filter>
+        </activity-alias>
+
+        
+        <activity android:name="net.oxog.phonebox.deskpanel.SendToMacActivity" android:enabled="false" android:exported="true" android:excludeFromRecents="true" android:label="@string/phonebox_bridge_send_to_mac" android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
+        
+        <activity android:name="net.oxog.phonebox.deskpanel.ReadClipboardActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        
+        <service android:name="net.oxog.phonebox.deskpanel.SendClipboardTile" android:enabled="false" android:exported="true" android:icon="@drawable/phonebox_ic_tile" android:label="@string/phonebox_bridge_send_to_mac" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE" tools:targetApi="n">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="false" />
+        </service>
+
+        <service android:name="net.oxog.phonebox.deskpanel.ClipboardService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Shares the clipboard with the paired computer while the user has Phone bridge turned on" />
+        </service>
+
+        
+        <service android:name="net.oxog.phonebox.deskpanel.PhoneNotificationListener" android:enabled="false" android:exported="true" android:label="@string/phonebox_bridge_title" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        
+        <receiver android:name="net.oxog.phonebox.deskpanel.BridgeBootReceiver" android:enabled="false" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        
+        <service android:name="net.oxog.phonebox.deskpanel.PanelTile" android:enabled="@bool/phonebox_quick_settings_tile" android:exported="true" android:icon="@drawable/phonebox_ic_tile" android:label="PhoneBox" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE" tools:targetApi="n">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="false" />
+        </service>
+    </application>
+</manifest>

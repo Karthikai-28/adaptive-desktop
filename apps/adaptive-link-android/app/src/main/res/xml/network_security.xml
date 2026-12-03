@@ -1,12 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- No cleartext traffic. The computer's certificate is pinned in code
-     (LinkClient.kt), because it is self-signed and known only after pairing;
-     Google is reached over ordinary HTTPS. -->
+<!-- Phonebox supports owner-configured HTTP embeds (LAN dashboards and cameras).
+     Adaptive Link and Phonebox transport still use their pinned TLS clients.
+     The virtual panel origin must never be reachable through cleartext redirects. -->
 <network-security-config>
-    <base-config cleartextTrafficPermitted="false" />
-    <!-- The emulator's name for the machine it runs on: the app's own test
-         talks to a stand-in for Google there. A real phone never asks it. -->
-    <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="false">10.0.2.2</domain>
+    <base-config cleartextTrafficPermitted="true" />
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="false">appassets.androidplatform.net</domain>
     </domain-config>
 </network-security-config>

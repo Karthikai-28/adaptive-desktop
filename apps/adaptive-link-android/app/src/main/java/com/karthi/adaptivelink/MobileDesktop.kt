@@ -81,6 +81,7 @@ internal class ShellStore(activity: MainActivity, fingerprint: String) {
 
 private data class ShellApp(val id: String, val name: String, val page: Page? = null, val icon: ImageVector = Icons.Default.Apps)
 private val NativeApps = listOf(
+    ShellApp("native:desk", "Desk Panel", Page.Desk, Icons.Default.DashboardCustomize),
     ShellApp("native:island", "Dynamic Island", Page.Island, Icons.Default.HorizontalRule),
     ShellApp("native:office", "Office", Page.Office, Icons.Default.Groups),
     ShellApp("native:control", "Control Center", icon = Icons.Default.Tune), ShellApp("native:files", "Files", Page.Files, Icons.Default.Folder),

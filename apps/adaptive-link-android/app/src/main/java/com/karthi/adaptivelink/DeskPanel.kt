@@ -52,7 +52,7 @@ internal object DeskMode {
         if (!online || !charging) { offered = false; return }
         if (offered) return
         offered = true
-        val open = Intent(context, DeskActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val open = Intent(context, net.oxog.phonebox.deskpanel.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .putExtra("automatic", true)
         // Android may deny background launches. The notification remains a supported entry point.
         runCatching { context.startActivity(open) }

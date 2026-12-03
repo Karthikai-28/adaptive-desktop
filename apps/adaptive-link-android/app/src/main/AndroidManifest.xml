@@ -48,6 +48,7 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:label="Adaptive Link"
+        android:localeConfig="@xml/phonebox_locales_config"
         android:networkSecurityConfig="@xml/network_security"
         android:supportsRtl="true"
         android:theme="@style/Theme.AdaptiveLink">
