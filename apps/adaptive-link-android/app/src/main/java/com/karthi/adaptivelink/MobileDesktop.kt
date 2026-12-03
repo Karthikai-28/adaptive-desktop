@@ -193,13 +193,13 @@ internal fun MobileDesktop(activity: MainActivity, client: LinkClient, store: St
     val restoredRoutes = remember(client.computer.fingerprint) {
         ShellRoutes.normalize(restoredShell.optString("stack", restoredShell.optString("route", "home"))).split('|')
     }
-    val initialRoute = restoredRoutes.last()
+    val initialRoute = if (activity.requestedContinue != null) "home" else restoredRoutes.last()
     val navController = rememberNavController()
     val navEntry by navController.currentBackStackEntryAsState()
     var layout by remember(client.computer.fingerprint) { mutableStateOf(disk.data.copyJson()) }
     var location by rememberSaveable(client.computer.fingerprint) { mutableStateOf(initialRoute) }
     var routeStack by rememberSaveable(client.computer.fingerprint) { mutableStateOf(restoredRoutes.joinToString("|")) }
-    var restoringNavigation by remember(client.computer.fingerprint) { mutableStateOf(restoredRoutes.size > 1) }
+    var restoringNavigation by remember(client.computer.fingerprint) { mutableStateOf(restoredRoutes.size > 1 && activity.requestedContinue == null) }
     var nativePage by rememberSaveable(client.computer.fingerprint) {
         mutableStateOf(restoredShell.optString("native").takeIf { it.isNotBlank() }?.let { runCatching { Page.valueOf(it) }.getOrNull() })
     }
@@ -208,6 +208,8 @@ internal fun MobileDesktop(activity: MainActivity, client: LinkClient, store: St
     var laptopApps by remember { mutableStateOf(emptyList<JSONObject>()) }
     var hostLoaded by remember { mutableStateOf(false) }
     var liveSession by remember { mutableStateOf<JSONObject?>(null) }
+    var chooseContinue by rememberSaveable(client.computer.fingerprint) { mutableStateOf(false) }
+    var cardOrder by remember(client.computer.fingerprint) { mutableStateOf(DailyCardStore(activity, client.computer.fingerprint).order()) }
     var liveClosed by remember { mutableStateOf(false) }
     var restoringLive by remember { mutableStateOf(false) }
     var folderPath by rememberSaveable { mutableStateOf(restoredShell.optString("folder", "~")) }
@@ -299,27 +301,6 @@ internal fun MobileDesktop(activity: MainActivity, client: LinkClient, store: St
         if (index >= 0) routeStack = known.take(index + 1).joinToString("|")
     }
     LaunchedEffect(externalPage) { if (externalPage != Page.Home) { nativePage = externalPage; visit("native"); consumed() } }
-    LaunchedEffect(client.computer.fingerprint, online, usageRetry) {
-        if (!online) { usageLoading = false; usageMessage = if (aiUsage == null) "Computer offline · reconnect to load usage" else "Saved usage · computer offline"; return@LaunchedEffect }
-        var usagePolls = 0
-        while (isActive) {
-            usageLoading = true
-            try {
-                val reply = withTimeoutOrNull(12_000) { client.get("/v1/ai-usage") }
-                if (UsageState.valid(reply)) {
-                    aiUsage = reply
-                    usageCache.save(reply!!)
-                    if (usagePolls++ % 4 == 0) UsageWidget.refresh(activity)
-                    usageMessage = if (UsageState.stale(reply)) "Some providers have older or missing reports" else "Updated just now"
-                } else {
-                    usageMessage = if (aiUsage != null) "Showing saved usage · refresh failed" else "Usage unavailable · check the laptop service and retry"
-                }
-            } catch (cancelled: CancellationException) { throw cancelled
-            } catch (_: Exception) { usageMessage = "Could not load usage · tap refresh to retry"
-            } finally { usageLoading = false }
-            delay(30_000)
-        }
-    }
     LaunchedEffect(location, routeStack, nativePage, query, category, selectedApp, folderPath) {
         store.shellState(client.computer.fingerprint, JSONObject().put("route", location).put("stack", routeStack)
             .put("native", nativePage?.name ?: "").put("query", query).put("category", category)
@@ -383,8 +364,40 @@ internal fun MobileDesktop(activity: MainActivity, client: LinkClient, store: St
         scope.launch { client.post("/v1/mobile/runs", JSONObject().put("operation", "cancel")) }
     }
     val foreground = WorkspaceForeground(activity) { stop() }
+    LaunchedEffect(client.computer.fingerprint, online, usageRetry, location, foreground, cardOrder) {
+        if (!DailyCardRules.poll(location == "home", foreground, "usage" in cardOrder)) return@LaunchedEffect
+        if (!online) { usageLoading = false; usageMessage = if (aiUsage == null) "Computer offline · reconnect to load usage" else "Saved usage · computer offline"; return@LaunchedEffect }
+        while (isActive) {
+            usageLoading = true
+            try {
+                val reply = withTimeoutOrNull(12_000) { client.get("/v1/ai-usage") }
+                if (Store(activity).computer?.fingerprint != client.computer.fingerprint) return@LaunchedEffect
+                if (UsageState.valid(reply)) {
+                    aiUsage = reply
+                    usageCache.save(reply!!)
+                    usageMessage = if (UsageState.stale(reply)) "Some providers have older or missing reports" else "Updated just now"
+                } else {
+                    usageMessage = if (aiUsage != null) "Showing saved usage · refresh failed" else "Usage unavailable · check the laptop service and retry"
+                }
+            } catch (cancelled: CancellationException) { throw cancelled
+            } catch (_: Exception) { usageMessage = "Could not load usage · tap refresh to retry"
+            } finally { usageLoading = false }
+            delay(30_000)
+        }
+    }
+    LaunchedEffect(activity.requestedContinue) {
+        val request = activity.requestedContinue ?: return@LaunchedEffect
+        if (ContinueRequest.requested(activity, request) == "continue" &&
+            request.getStringExtra(WidgetTarget.EXTRA) == client.computer.fingerprint) {
+            chooseContinue = true
+            liveSession = null
+            liveClosed = false
+            visit("continue", replace = true)
+        }
+        activity.consumeContinue()
+    }
     LaunchedEffect(client, foreground, refreshEpoch, reconnectEpoch) {
-        if (!foreground) return@LaunchedEffect
+        if (!foreground) { online = false; state.status = null; return@LaunchedEffect }
         if (handledReconnect != reconnectEpoch) {
             client.networkChanged()
             handledReconnect = reconnectEpoch
@@ -400,9 +413,14 @@ internal fun MobileDesktop(activity: MainActivity, client: LinkClient, store: St
                 note = "Connection failed · ${error.message?.takeIf { it.isNotBlank() } ?: "tap Retry to try again"}"
                 null
             }
+            if (Store(activity).computer?.fingerprint != client.computer.fingerprint) return@LaunchedEffect
             state.connecting = false
             state.status = status
-            online = status != null
+            online = DailyCardText.valid("/v1/status", status)
+            if (online) {
+                val cards = DailyCardStore(activity, client.computer.fingerprint)
+                if (System.currentTimeMillis() - cards.read("/v1/status").at >= 30_000) cards.save("/v1/status", status!!)
+            }
             val capability = status?.optJSONObject("capabilities")?.optJSONObject("mobile_desktop")
             val continuity = status?.optJSONObject("capabilities")?.optInt("continuity") == 1
             supported = capability?.optBoolean("available") == true
@@ -437,7 +455,7 @@ internal fun MobileDesktop(activity: MainActivity, client: LinkClient, store: St
         }
     }
     LaunchedEffect(location, hostLoaded, laptopApps, liveSession) {
-        if (location != "continue" || !hostLoaded || liveSession != null || restoringLive || busy) return@LaunchedEffect
+        if (chooseContinue || activity.requestedContinue != null || location != "continue" || !hostLoaded || liveSession != null || restoringLive || busy) return@LaunchedEffect
         val descriptor = ContinuityDescriptor.parse(store.continuity(client.computer.fingerprint))
         val appId = descriptor?.appId.orEmpty()
         val windowId = descriptor?.windowId ?: 0
@@ -651,19 +669,19 @@ internal fun MobileDesktop(activity: MainActivity, client: LinkClient, store: St
                 } ?: Column(Modifier.fillMaxSize()) {
                     TopBar("Continue", ::back)
                     if (busy || restoringLive) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Text(if (liveClosed) "Window closed" else "Reconnecting to the exact laptop window…",
+                    Text(if (chooseContinue) "Choose a window to continue" else if (liveClosed) "Window closed" else "Reconnecting to the exact laptop window…",
                         Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.titleMedium)
                     if (liveClosed) Text("Nothing was relaunched. Choose a matching live window, or go back.",
                         Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
                     val descriptor = ContinuityDescriptor.parse(store.continuity(client.computer.fingerprint))
-                    val matches = liveWindows.filter { descriptor == null || it.first.optString("id") == descriptor.appId }
+                    val matches = liveWindows.filter { chooseContinue || descriptor == null || it.first.optString("id") == descriptor.appId }
                     LazyColumn(Modifier.weight(1f)) {
                         items(matches, key = { it.second.optInt("id") }) { (app, window) ->
                             ListItem(
                                 headlineContent = { Text(window.optString("title").ifBlank { app.optString("name") }, maxLines = 2) },
                                 supportingContent = { Text(app.optString("name")) },
                                 leadingContent = { AppIcon(client, app) },
-                                modifier = Modifier.combinedClickable(onClick = { liveClosed = false; continueWindow(app, window) }),
+                                modifier = Modifier.combinedClickable(onClick = { chooseContinue = false; liveClosed = false; continueWindow(app, window) }),
                             )
                         }
                     }
@@ -914,7 +932,12 @@ internal fun MobileDesktop(activity: MainActivity, client: LinkClient, store: St
                             }
                         }
                     }
-                    AiUsageCard(aiUsage, usageLoading, usageMessage) { usageRetry++ }
+                    DailyCards(activity, client, location == "home", foreground, online, state.status,
+                        refresh = { refreshEpoch++; usageRetry++ },
+                        reconnect = { online = false; state.status = null; reconnectEpoch++; usageRetry++ },
+                        continueWork = { chooseContinue = true; liveSession = null; liveClosed = false; visit("continue", replace = true) },
+                        usage = { AiUsageCard(aiUsage, usageLoading, usageMessage) { usageRetry++ } },
+                        onOrder = { cardOrder = it })
                 }
             }
         } } } }

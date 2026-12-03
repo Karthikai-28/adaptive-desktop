@@ -167,7 +167,7 @@ class LinkInstrumentedTest {
         val glance = shown(StatusWidget().draw(context, paired))
         assertTrue("the status widget does not say the computer is connected: $glance",
             glance.contains(offer.computer.name) && glance.contains("Connected"))
-        assertTrue(shown(StatusWidget().draw(context, null)).contains("Cannot be reached"))
+        assertTrue(shown(StatusWidget().draw(context, null)).contains("Unreachable"))
         assertTrue(shown(MediaWidget().draw(context, paired)).contains("Nothing is playing"))
         Store(context).controls = listOf(Control("Hush", "action", "mute"))
         val buttons = ControlsWidget()

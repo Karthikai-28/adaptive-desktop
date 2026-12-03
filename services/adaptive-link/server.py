@@ -1048,6 +1048,9 @@ class Link:
 
     async def h_machine(self, request):
         what = request.match_info["what"]
+        if what == "summary":
+            # Advisory numbers only. Process lists remain behind allow_exec.
+            return web.json_response(await asyncio.to_thread(system.summary))
         if what not in machine.READ:
             return json_error(404, "nothing by that name")
         switch = machine.SWITCH.get(what, (None, "allow_input"))[0]

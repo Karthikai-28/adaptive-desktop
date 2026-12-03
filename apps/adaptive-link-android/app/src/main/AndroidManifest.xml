@@ -145,7 +145,15 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_sessions_info" />
         </receiver>
-        <receiver android:name=".StatusWidget" android:exported="true" android:label="Computer status">
+        <receiver android:name=".HealthWidget" android:exported="true" android:label="Computer health">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_health_info" />
+        </receiver>
+        <receiver android:name=".ContinueWidget" android:exported="true" android:label="Continue work">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_continue_info" />
+        </receiver>
+        <receiver android:name=".StatusWidget" android:exported="true" android:label="Computer connection">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -157,7 +165,6 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_usage_info" />
         </receiver>
-        <service android:name=".UsageRefreshJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true" />
         <receiver android:name=".MediaWidget" android:exported="true" android:label="Computer media">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

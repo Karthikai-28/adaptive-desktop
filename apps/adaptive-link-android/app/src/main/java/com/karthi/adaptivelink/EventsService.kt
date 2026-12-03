@@ -311,7 +311,7 @@ class BootReceiver : BroadcastReceiver() {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED) Store(context).needsUnlock = true
         if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED)
             EventsService.sync(context)
-        if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) UsageRefreshJob.schedule(context)
+        if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) WidgetRefreshJob.cancelLegacyUsage(context)
     }
 }
 

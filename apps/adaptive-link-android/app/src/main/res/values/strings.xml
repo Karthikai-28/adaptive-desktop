@@ -9,4 +9,6 @@
     <string name="widget_apps_description">Your laptop apps on the phone\'s home screen, each opening in the phone\'s form factor.</string>
     <string name="widget_focus_description">A snapshot of your computer focus timer. Tap the title to manage it in Desk Panel.</string>
     <string name="widget_sessions_description">Working and waiting Claude sessions on your computer. Tap the title to open Desk Panel.</string>
+    <string name="widget_health_description">Battery, memory, CPU load and disk space on your computer.</string>
+    <string name="widget_continue_description">Open Continue inside Adaptive Link without exposing window titles on your home screen.</string>
 </resources>

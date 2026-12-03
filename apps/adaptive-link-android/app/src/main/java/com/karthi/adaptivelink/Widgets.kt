@@ -58,6 +58,9 @@ abstract class LinkWidgetBase : AppWidgetProvider() {
         } else super.onReceive(context, intent)
     }
 
+    open fun fit(views: RemoteViews, options: android.os.Bundle): RemoteViews = views
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: android.os.Bundle) = refresh(context, null)
+
     /** A tap on part of the widget, delivered back to this widget's own class. */
     protected fun tap(context: Context, what: String): PendingIntent = PendingIntent.getBroadcast(
         context, what.hashCode(), Intent(context, javaClass).setAction(TAP).putExtra(WHAT, what)
@@ -75,7 +78,7 @@ abstract class LinkWidgetBase : AppWidgetProvider() {
         /** Draw every widget again: the computer changed, or the owner's buttons did. */
         fun refreshAll(context: Context) {
             for (kind in listOf(StatusWidget::class.java, MediaWidget::class.java, ControlsWidget::class.java,
-                UsageWidget::class.java, AppsWidget::class.java, FocusWidget::class.java, SessionsWidget::class.java)) {
+                UsageWidget::class.java, AppsWidget::class.java, FocusWidget::class.java, SessionsWidget::class.java, HealthWidget::class.java, ContinueWidget::class.java)) {
                 val ids = AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, kind))
                 if (ids.isNotEmpty()) context.sendBroadcast(Intent(context, kind).setAction(TAP))
             }
@@ -87,11 +90,11 @@ class UsageWidget : LinkWidgetBase() {
 
     override fun onEnabled(context: Context) {
         super.onEnabled(context)
-        UsageRefreshJob.schedule(context)
+        WidgetRefreshJob.cancelLegacyUsage(context)
     }
 
     override fun onDisabled(context: Context) {
-        UsageRefreshJob.cancel(context)
+        WidgetRefreshJob.cancelLegacyUsage(context)
         super.onDisabled(context)
     }
 
@@ -147,82 +150,6 @@ class UsageWidget : LinkWidgetBase() {
         views.setOnClickPendingIntent(R.id.usage_title, open(context))
         views.setOnClickPendingIntent(R.id.usage_refresh, tap(context, "look"))
         views.setOnClickPendingIntent(R.id.usage_reconnect, tap(context, "reconnect"))
-        return views
-    }
-}
-
-/** Android widgets are otherwise refreshed at most every 30 minutes. */
-class UsageRefreshJob : JobService() {
-    private var task: kotlinx.coroutines.Job? = null
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
-    override fun onStartJob(params: JobParameters): Boolean {
-        task = scope.launch {
-            try {
-                val manager = AppWidgetManager.getInstance(this@UsageRefreshJob)
-                val ids = manager.getAppWidgetIds(ComponentName(this@UsageRefreshJob, UsageWidget::class.java))
-                if (ids.isNotEmpty()) {
-                    val target = Store(this@UsageRefreshJob).computer?.fingerprint.orEmpty()
-                    val client = Link.client(this@UsageRefreshJob)
-                    val reached = client != null && (withTimeoutOrNull(12_000) { client.host != null || client.connect() != null } ?: false)
-                    if (!WidgetTarget.matches(target, Store(this@UsageRefreshJob).computer?.fingerprint)) return@launch
-                    val views = UsageWidget().draw(this@UsageRefreshJob, client?.takeIf { reached || it.host != null })
-                    if (WidgetTarget.matches(target, Store(this@UsageRefreshJob).computer?.fingerprint)) manager.updateAppWidget(ids, views)
-                }
-            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled
-            } catch (_: Exception) {
-                // The next scheduled run will retry. Never crash the process for advisory data.
-            } finally { if (kotlinx.coroutines.currentCoroutineContext().isActive) jobFinished(params, false) }
-        }
-        return true
-    }
-
-    override fun onStopJob(params: JobParameters): Boolean { task?.cancel(); return true }
-
-    override fun onDestroy() {
-        scope.cancel()
-        super.onDestroy()
-    }
-
-    companion object {
-        private const val JOB_ID = 478231
-        fun schedule(context: Context) {
-            if (AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, UsageWidget::class.java)).isEmpty()) return
-            val scheduler = context.getSystemService(JobScheduler::class.java)
-            val info = JobInfo.Builder(JOB_ID, ComponentName(context, UsageRefreshJob::class.java))
-                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-                .setPeriodic(15 * 60 * 1000L)
-                .build()
-            scheduler.schedule(info)
-        }
-        fun cancel(context: Context) {
-            context.getSystemService(JobScheduler::class.java).cancel(JOB_ID)
-        }
-    }
-}
-
-class StatusWidget : LinkWidgetBase() {
-    override suspend fun draw(context: Context, client: LinkClient?): RemoteViews {
-        val views = RemoteViews(context.packageName, R.layout.widget_status)
-        val computer = Store(context).computer
-        views.setTextViewText(R.id.status_name, computer?.name ?: "Adaptive Link")
-        val status = client?.get("/v1/status")?.takeIf { !it.has("error") && it.has("capabilities") }
-        when {
-            computer == null -> {
-                views.setTextViewText(R.id.status_line, "Not paired")
-                views.setTextViewText(R.id.status_detail, "Open the app to pair with a computer")
-            }
-            status == null -> {
-                views.setTextViewText(R.id.status_line, "Cannot be reached")
-                views.setTextViewText(R.id.status_detail, "Tap to look again")
-            }
-            else -> {
-                views.setTextViewText(R.id.status_line, "Connected" + if (status.optBoolean("locked")) " · locked" else "")
-                views.setTextViewText(R.id.status_detail, Protocol.statusLine(status))
-            }
-        }
-        views.setOnClickPendingIntent(R.id.status_root, tap(context, "look"))
-        views.setOnClickPendingIntent(R.id.status_name, open(context))
         return views
     }
 }

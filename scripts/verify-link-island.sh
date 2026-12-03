@@ -13,16 +13,21 @@ GRADLE="$(find "$HOME/.gradle/wrapper/dists/gradle-8.13-bin" -path '*/bin/gradle
 (cd "$APP" && ANDROID_HOME="$SDK" "$GRADLE" --no-daemon -q assembleDebug assembleDebugAndroidTest -Pabi=arm64-v8a,x86_64)
 "$ADB" -s "$SERIAL" install -r "$APP/app/build/outputs/apk/debug/app-debug.apk"
 "$ADB" -s "$SERIAL" install -r "$APP/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
+# Clear only our known fixture PIN, unlock, then arm app authentication again.
+# This avoids sending PIN keystrokes before the cold-boot keyguard is ready.
+if "$ADB" -s "$SERIAL" shell locksettings verify --old 2580 >/dev/null 2>&1; then
+    "$ADB" -s "$SERIAL" shell locksettings clear --old 2580 >/dev/null
+fi
 "$ADB" -s "$SERIAL" shell input keyevent KEYCODE_WAKEUP
-# The full app suite leaves this disposable emulator protected with its fixed test PIN.
-timeout 5 "$ADB" -s "$SERIAL" shell wm dismiss-keyguard || true
-"$ADB" -s "$SERIAL" shell input text 2580
-"$ADB" -s "$SERIAL" shell input keyevent KEYCODE_ENTER
+"$ADB" -s "$SERIAL" shell wm dismiss-keyguard
+"$ADB" -s "$SERIAL" shell locksettings set-pin 2580 >/dev/null
+"$ADB" -s "$SERIAL" shell svc power stayon true
+"$ADB" -s "$SERIAL" shell cmd statusbar collapse
 "$ADB" -s "$SERIAL" shell appops set com.karthi.adaptivelink SYSTEM_ALERT_WINDOW allow
 trap '"$ADB" -s "$SERIAL" shell appops set com.karthi.adaptivelink SYSTEM_ALERT_WINDOW default >/dev/null' EXIT
-result="$(timeout 180 "$ADB" -s "$SERIAL" shell am instrument -w -e class com.karthi.adaptivelink.IslandInstrumentedTest,com.karthi.adaptivelink.WidgetInstrumentedTest com.karthi.adaptivelink.test/androidx.test.runner.AndroidJUnitRunner)"
+result="$(timeout 180 "$ADB" -s "$SERIAL" shell am instrument -w -e class com.karthi.adaptivelink.IslandInstrumentedTest,com.karthi.adaptivelink.WidgetInstrumentedTest,com.karthi.adaptivelink.DailyCardsInstrumentedTest com.karthi.adaptivelink.test/androidx.test.runner.AndroidJUnitRunner)"
 printf '%s\n' "$result"
-[[ "$result" == *"OK (5 tests)"* ]]
+[[ "$result" == *"OK (10 tests)"* ]]
 
 mkdir -p "$REPO/logs/link-widget-previews"
 "$ADB" -s "$SERIAL" pull /sdcard/Android/data/com.karthi.adaptivelink/files/widget-previews/. "$REPO/logs/link-widget-previews/"

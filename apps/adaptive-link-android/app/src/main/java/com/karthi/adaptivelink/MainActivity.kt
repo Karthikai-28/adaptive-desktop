@@ -98,6 +98,12 @@ class MainActivity : FragmentActivity() {
     /** A laptop app a home-screen shortcut or widget asked for (LaptopApps.kt). */
     internal var requestedApp by mutableStateOf<String?>(null)
         private set
+    internal var requestedContinue by mutableStateOf<Intent?>(null)
+        private set
+    internal fun consumeContinue() {
+        requestedContinue = null
+        intent?.removeExtra(ContinueRequest.EXTRA)
+    }
     /** Material You: the wallpaper's colours, switched from Home's menu. */
     internal var wallpaperColours by mutableStateOf(false)
 
@@ -130,12 +136,13 @@ class MainActivity : FragmentActivity() {
         val store = Store(this)
         requestedPage = requestedPage(intent)
         requestedApp = requestedApp(intent)
+        requestedContinue = intent?.takeIf { it.hasExtra(ContinueRequest.EXTRA) }
         wallpaperColours = store.wallpaperColours
         unlocked = !store.lockOnOpen || !store.needsUnlock
         registerReceiver(screenLockReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF))
 
         EventsService.sync(this)
-        UsageRefreshJob.schedule(this)
+        WidgetRefreshJob.cancelLegacyUsage(this)
 
         setContent {
             val scheme = if (wallpaperColours && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) dynamicDarkColorScheme(this)
@@ -166,6 +173,7 @@ class MainActivity : FragmentActivity() {
         setIntent(intent)
         requestedPage = requestedPage(intent)
         requestedApp = requestedApp(intent)
+        requestedContinue = intent?.takeIf { it.hasExtra(ContinueRequest.EXTRA) }
     }
 
     /** The app a shortcut asked for, on the computer it was made for (switched to if paired). */
@@ -330,6 +338,7 @@ private fun App(activity: MainActivity) {
     }
     val paired = computer
     if (paired == null || adding) {
+        LaunchedEffect(activity.requestedContinue) { activity.consumeContinue() }
         BackHandler(enabled = adding) { adding = false }
         Column(Modifier.fillMaxSize().systemBarsPadding()) {
             if (adding) TopBar("Pair another computer", onBack = { adding = false })

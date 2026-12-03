@@ -328,6 +328,14 @@ shows explicit loading, unavailable and saved states, with a retry button. The
 current provider window keeps its real label (for example Gemini's daily window),
 rather than calling every short window five hours.
 
+Home's **Your cards** section keeps the app grid and dock intact. **Customize cards**
+shows/hides cards and moves them up/down, separately for each paired computer.
+Defaults are Connection, Health, Continue work, and AI usage; Focus timer and Claude
+sessions are optional. Card polling runs every 30 seconds only while Home is visible
+and the activity is in the foreground. Connection reuses the shell's existing status
+reader. Card snapshots are isolated by computer, concurrent refreshes share results,
+and responses arriving after a computer switch are discarded.
+
 | In the app | On the computer |
 | --- | --- |
 | Desktop workspaces | Every live laptop window under Continue, private phone-session apps under Phone workspace, and installed/native apps under Apps; each opens into a workspace with saved button layouts (see *Every app, with buttons of your own*) |
@@ -355,11 +363,20 @@ And without opening the app:
 - **Share** in any other app → *Send to computer*: a link opens in the
   computer's browser, text goes to its clipboard or the project's notes,
   files go to `~/Downloads/Phone`.
-- **Home-screen widgets and quick-settings tiles.** Eight widgets: focus timer, Claude sessions, laptop-app shortcuts, quick
-  actions (lock, play/pause, next, mute, focus), the computer's status at a
+- **Home-screen widgets and quick-settings tiles.** Ten widgets: computer health, Continue work, focus timer, Claude sessions, laptop-app shortcuts, quick
+  actions (lock, play/pause, next, mute, focus), the computer's connection at a
   glance, AI usage for Claude and Gemini in a compact phone card, what it is
   playing with previous/play/next, and six of your own buttons from the
-  Controls screen. Focus and sessions show snapshots: tap the body to refresh or the
+  Controls screen. Computer connection retains the original Status widget placement,
+  with explicit Refresh and Reconnect actions. Health shows battery/charging, memory,
+  one-minute CPU load (not CPU percent), and disk free space. It uses the read-only
+  `/v1/machine/summary` endpoint plus `/v1/machine/health`; older laptop services
+  still supply battery data. Continue work displays no window titles and opens the
+  chooser after the app's normal authentication, without automatically restoring a window.
+  Android refreshes advisory widgets every 30 minutes (subject to its battery policy),
+  or on a manual refresh. The old 15-minute usage job is cancelled on upgrade.
+  Continue work needs no periodic network work. Saved readings carry an update time;
+  cached connection data never counts as being online. Focus and sessions show snapshots: tap the body to refresh or the
   title to open Desk Panel, where actions keep their authentication gate. Queued
   widget actions are bound to the selected computer and discarded if it changes.
   The AI widget keeps its last reading while the laptop is
