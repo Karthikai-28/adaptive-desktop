@@ -237,11 +237,14 @@ stage_groups() {
 
 stage_python() {
     local pydeps="$REPO/.local/link-pydeps"
-    if PYTHONPATH="$pydeps" python3 -c "import aiortc, av" 2>/dev/null; then
+    local wanted="$REPO/services/adaptive-link/requirements-direct.txt"
+    # Present is not enough: a cryptography of 51 or later there (OpenSSL 4.1)
+    # leaves every direct connection without a handshake, so it is replaced.
+    if PYTHONPATH="$pydeps" python3 -c "import aiortc, av, cryptography, sys; sys.exit(int(cryptography.__version__.split('.')[0]) >= 51)" 2>/dev/null; then
         note "aiortc already in $pydeps"
     else
         mkdir -p "$pydeps"
-        python3 -m pip install --quiet --upgrade --target "$pydeps" aiortc
+        python3 -m pip install --quiet --upgrade --target "$pydeps" -r "$wanted"
         PYTHONPATH="$pydeps" python3 -c "import aiortc, av" || die "aiortc did not install"
         note "aiortc (screen as video, away access) in $pydeps"
     fi

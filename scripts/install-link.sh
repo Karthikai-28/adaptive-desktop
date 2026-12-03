@@ -20,7 +20,7 @@ if [ "${#missing[@]}" != 0 ]; then
 fi
 # The direct connection used away from home; without it the link is local only.
 PYTHONPATH="$REPO/.local/link-pydeps" python3 -c "import aiortc" 2>/dev/null ||
-    echo "note: away access needs aiortc (pip install --target $REPO/.local/link-pydeps aiortc)"
+    echo "note: away access needs aiortc (pip install --target $REPO/.local/link-pydeps -r $REPO/services/adaptive-link/requirements-direct.txt)"
 for tool in xdotool xclip; do
     command -v "$tool" >/dev/null || echo "note: $tool is not installed (sudo apt install $tool)"
 done

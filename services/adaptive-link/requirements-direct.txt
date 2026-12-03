@@ -1,0 +1,10 @@
+# The direct connection: the screen as video, the phone's screen, and away
+# access. Kept apart from the system's Python packages, in .local/link-pydeps
+# (pydeps.py puts it first on the daemon's path):
+#   pip install --target .local/link-pydeps -r services/adaptive-link/requirements-direct.txt
+aiortc
+# cryptography 51 bundles OpenSSL 4.1, and with it aiortc 1.15 (the newest for
+# Ubuntu 22.04's Python 3.10) never completes the secure handshake: the two
+# ends find each other and then no picture, sound or data ever arrives.
+# bootstrap.sh holds the same bound; lift both once a release works with it.
+cryptography<51

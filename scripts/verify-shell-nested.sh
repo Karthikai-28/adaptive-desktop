@@ -328,7 +328,9 @@ print(",".join(str(b) for b in png))')"
 
     # ------------------------------------------------- notification center
     # Laid out, not just built: the heading row has to fit its title, and a card
-    # must end before the overlay scrollbar instead of under it.
+    # must end before the overlay scrollbar instead of under it. The last three
+    # values are printed, not checked: the title width, the width it asks for,
+    # and the count.
     if command -v notify-send >/dev/null; then
         SHADE='const find = (a, cls) => { if (a.has_style_class_name && a.has_style_class_name(cls)) return a;
                 for (const c of a.get_children()) { const r = find(c, cls); if (r) return r; } return null; };
@@ -338,7 +340,9 @@ print(",".join(str(b) for b in png))')"
                 const card = find(box, "adaptive-notif-group");
                 const out = [title.clutter_text.get_layout().is_ellipsized(), all.visible, view.vscrollbar_visible,
                     Math.round(card.get_transformed_position()[0] + card.width),
-                    Math.round(view.vscroll.get_transformed_position()[0])];
+                    Math.round(view.vscroll.get_transformed_position()[0]),
+                    Math.round(title.width), Math.round(title.get_preferred_width(-1)[1]),
+                    find(box, "adaptive-notif-heading-count").text];
                 dm.menu.close(); await sleep(400); return out; };'
         notify-send -a "Sandbox Mail" "One message" "The only one from this app" 2>/dev/null; sleep 1.5
         one="$(probe "$SLEEP $SHADE return shade();")"
@@ -347,7 +351,7 @@ print(",".join(str(b) for b in png))')"
         for n in 1 2 3 4 5; do notify-send -a "Sandbox Files" "Copy $n finished" "$n items copied" 2>/dev/null; done
         notify-send -u critical -a "Sandbox Power" "Battery low" "12% remaining" 2>/dev/null; sleep 2
         many="$(probe "$SLEEP $SHADE return shade();")"
-        python3 -c 'import json,sys; cut, all_, bar, right, left = json.loads(sys.argv[1]); sys.exit(0 if not cut and all_ and bar and right < left else 1)' "$many" 2>/dev/null
+        python3 -c 'import json,sys; cut, all_, bar, right, left, *_ = json.loads(sys.argv[1]); sys.exit(0 if not cut and all_ and bar and right < left else 1)' "$many" 2>/dev/null
         check $? "with a folded group Expand all appears, and the cards end before the scrollbar ($many)"
     else
         echo "SKIP notification center layout: no notify-send"

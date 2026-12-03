@@ -278,6 +278,7 @@ class TunnelClient:
         # The first channel is made before the offer, so the offer describes
         # a connection that carries data channels at all.
         self._control = self.peer.createDataChannel("control")
+        self._last_id = None
 
     async def offer(self):
         await self.peer.setLocalDescription(await self.peer.createOffer())
@@ -290,12 +291,23 @@ class TunnelClient:
             opened.set()
         self._control.on("open", opened.set)
         await asyncio.wait_for(opened.wait(), timeout)
+        self._last_id = self._control.id
         self._server = await asyncio.start_server(self._accepted, "127.0.0.1", 0)
         self.port = self._server.sockets[0].getsockname()[1]
         return self.port
 
     async def _accepted(self, reader, writer):
-        channel = self.peer.createDataChannel("tcp")
+        # Every connection gets a channel number never used before. Left to
+        # itself, aiortc gives a closed channel's number out again as soon as
+        # this side's half of the close is done, while the computer may still
+        # be closing its half; the computer's aiortc then reads the new
+        # channel's opening as a second opening of the old one, fails an
+        # assertion in its receive loop and drops the whole connection. The
+        # Android app's WebRTC waits for both halves before reusing a number;
+        # this stand-in for it simply never reuses one. Numbers keep the
+        # control channel's parity (one side uses odd, the other even).
+        self._last_id += 2
+        channel = self.peer.createDataChannel("tcp", id=self._last_id)
         opened = asyncio.Event()
         channel.on("open", opened.set)
         try:
