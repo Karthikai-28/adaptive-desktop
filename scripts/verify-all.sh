@@ -115,6 +115,7 @@ step "The checkout works from any folder, for any user" quiet "$REPO/scripts/ver
 step "Feature logic (palette, projects, backup, power, annotate)" quiet python3 "$REPO/scripts/verify-feature-logic.py"
 step "Terminal routes and ROS shell setup" quiet python3 "$REPO/scripts/verify-terminal.py"
 step "Claude phone bridge" quiet python3 "$REPO/scripts/verify-claude-bridge.py"
+step "Phone meeting audio: on demand, one phone, no leftovers" quiet python3 "$REPO/scripts/verify-link-phone-audio.py"
 step "agy and claude as apps: shared sessions" quiet python3 "$REPO/scripts/verify-agent-apps.py"
 step "Phone: phone choice, its apps, scrcpy arguments" quiet python3 "$REPO/scripts/verify-phone.py"
 step "Adaptive Settings backend" quiet python3 "$REPO/scripts/verify-adaptive-settings.py"

@@ -388,6 +388,36 @@ class Speaker:
         self._modules = []
 
 
+def _short(kind):
+    """Rows of ``pactl list short <kind>`` as lists of columns."""
+    ok, text = _pactl("list", "short", kind)
+    return [line.split("\t") for line in text.splitlines() if line.strip()] if ok else []
+
+
+def _index_of(kind, name):
+    return next((row[0] for row in _short(kind) if len(row) > 1 and row[1] == name), None)
+
+
+def meeting_audio_in_use():
+    """Whether an app on the computer records from Phone Microphone or plays to Phone Speaker.
+
+    The bridge's own streams sit on the feed sink and the speaker's monitor, never on these two,
+    so they do not count: only a meeting app (or any other) choosing the phone does.
+    """
+    source, sink = _index_of("sources", MIC_SOURCE), _index_of("sinks", SPEAKER_SINK)
+    recording = source is not None and any(len(row) > 1 and row[1] == source for row in _short("source-outputs"))
+    playing = sink is not None and any(len(row) > 1 and row[1] == sink for row in _short("sink-inputs"))
+    return recording or playing
+
+
+def _unload_leftovers():
+    """Modules a previous bridge left loaded (it crashed or was killed) would block the names."""
+    names = (f"sink_name={MIC_SINK}", f"source_name={MIC_SOURCE}", f"sink_name={SPEAKER_SINK}")
+    for row in _short("modules"):
+        if len(row) > 2 and any(name in row[2].split() for name in names):
+            _pactl("unload-module", row[0])
+
+
 class MeetingAudio:
     """The phone as a full-duplex meeting headset."""
 
@@ -396,6 +426,7 @@ class MeetingAudio:
         self.speaker = Speaker(on_speaker_pcm)
 
     def start(self):
+        _unload_leftovers()
         if not self.microphone.start():
             self.stop()
             return False

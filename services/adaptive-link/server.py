@@ -1672,13 +1672,25 @@ class Link:
         """
         if not self._allowed("allow_input"):
             return json_error(403, "the computer is view-only")
+        # One phone is the meeting headset at a time: the devices have fixed names.
+        if getattr(self, "_phone_audio_busy", False):
+            return json_error(409, "another phone is the meeting microphone and speaker")
+        self._phone_audio_busy = True
+        try:
+            return await self._phone_audio(request)
+        finally:
+            self._phone_audio_busy = False
+
+    async def _phone_audio(self, request):
         loop = asyncio.get_running_loop()
         outgoing = asyncio.Queue(maxsize=8)
         open_connection = True
+        in_use = False
 
         def enqueue(pcm):
             def put():
-                if not open_connection:
+                # Sound goes to the phone only while an app plays to Phone Speaker.
+                if not open_connection or not in_use:
                     return
                 if outgoing.full():
                     try:
@@ -1706,15 +1718,30 @@ class Link:
             while True:
                 await ws.send_bytes(await outgoing.get())
 
+        async def report_use():
+            # The phone opens its microphone and speaker only while an app here uses them:
+            # no wake lock, no call audio mode and no stream while nobody is in a meeting.
+            nonlocal in_use
+            last = None
+            while True:
+                now = await asyncio.to_thread(companion.meeting_audio_in_use)
+                if now != last:
+                    in_use = now
+                    await ws.send_json({"use": now})
+                    last = now
+                await asyncio.sleep(1.5)
+
         writer = asyncio.create_task(send_speaker())
+        watcher = asyncio.create_task(report_use())
         try:
             async for message in ws:
                 if message.type == WSMsgType.BINARY:
                     audio.push_microphone(message.data)
         finally:
             open_connection = False
-            writer.cancel()
-            await asyncio.gather(writer, return_exceptions=True)
+            for task in (writer, watcher):
+                task.cancel()
+            await asyncio.gather(writer, watcher, return_exceptions=True)
             await asyncio.to_thread(audio.stop)
         return ws
 
