@@ -18,6 +18,7 @@
     <!-- Recording this phone's screen to show it on the computer; Android asks its owner each time. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- An approval asked for by the computer is shown over the lock screen. -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <!-- Each of these is asked for only when the owner turns on what needs it (More). -->

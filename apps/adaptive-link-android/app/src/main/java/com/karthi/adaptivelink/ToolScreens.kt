@@ -626,6 +626,7 @@ fun MorePage(
             }
             if (meetingAudio) Muted("On the laptop, choose “Phone Microphone” and “Phone Speaker” in the meeting app. The phone may stay locked with its screen off; Adaptive Link keeps a visible background notification while they are available.")
             if (store.listens) Muted("The phone stays connected to the computer for these, and says so in its notification shade.")
+            if (store.listens) BackgroundAccess(activity)
         }
 
         Section("How the link is") { DoctorNotes(client) }
@@ -711,4 +712,38 @@ private fun Section(title: String, content: @Composable () -> Unit) {
             content()
         }
     }
+}
+
+/**
+ * Android's battery saver can cut the network of an app left in the background, and some phones
+ * (OnePlus, Oppo, Xiaomi) also refuse to start it again after an update or a restart unless it may
+ * auto-launch. Both are the owner's choice in Android's own settings; this only shows the way there.
+ */
+@Composable
+private fun BackgroundAccess(activity: MainActivity) {
+    val power = activity.getSystemService(android.os.PowerManager::class.java)
+    var exempt by remember { mutableStateOf(power.isIgnoringBatteryOptimizations(activity.packageName)) }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val watcher = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) exempt = power.isIgnoringBatteryOptimizations(activity.packageName)
+        }
+        lifecycle.addObserver(watcher)
+        onDispose { lifecycle.removeObserver(watcher) }
+    }
+    Muted(if (exempt) "Battery saver leaves the connection alone." else
+        "Battery saver may drop the connection while the phone lies still. Let Adaptive Link run unrestricted to stay connected.")
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (!exempt) OutlinedButton(onClick = {
+            activity.awayOnPurpose = true
+            @android.annotation.SuppressLint("BatteryLife")
+            val ask = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + activity.packageName))
+            runCatching { activity.startActivity(ask) }.onFailure { activity.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+        }) { Text("Stay connected") }
+        OutlinedButton(onClick = {
+            activity.awayOnPurpose = true
+            activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + activity.packageName)))
+        }) { Text("Auto-launch and battery") }
+    }
+    Muted("On OnePlus and similar phones also allow auto-launch there, so the connection comes back after a restart or an update.")
 }
