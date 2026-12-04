@@ -1,10 +1,10 @@
 # Phonebox in Adaptive Link
 
-Upstream: https://github.com/ersinkoc/phonebox, revision `2a2d56bd9782a784c225cb4a58496c85e4ed872d` (0.10.9). MIT license and copyright are retained in `third_party/phonebox/LICENSE` and the APK assets.
+Upstream: https://github.com/ersinkoc/phonebox, revision `4679750b11b7678cd7dfb457b6b5e42ef6e1c8a8` (0.10.10 and later fixes, 2026-12-04). MIT license and copyright are retained in `third_party/phonebox/LICENSE` and the APK assets.
 
 ## What is included
 
-The complete upstream Android panel and .NET engine are bundled from source: 148 widget types, 30 templates, the browser layout editor, portrait/landscape layouts, Smart Stack, page navigation and rotation, appearance settings and translations, data feeds, automation rules, webhooks, MQTT, AI sessions/quotas/approvals, and Control Deck. The Android native bridge (dictation, alarms, phone controls, USB and pinned Wi-Fi) is retained. Codex/ChatGPT integrations and optional Tailscale connectivity are included at the owner’s explicit request on 2026-12-03.
+The complete upstream Android panel and .NET engine are bundled from source: 150 widget types, 31 templates, the browser layout editor, portrait/landscape layouts, Smart Stack, page navigation and rotation, appearance settings and translations, data feeds, automation rules, webhooks, MQTT, AI sessions/quotas/approvals, and Control Deck. The Android native bridge (dictation, alarms, phone controls, USB and pinned Wi-Fi) is retained. Codex/ChatGPT integrations and optional Tailscale connectivity are included at the owner’s explicit request on 2026-12-03.
 
 These are in-panel widgets. Adaptive Link’s existing Android launcher widgets and Mobile Desktop cards remain available. **Desk Panel** in the app grid and laptop tools opens the reused panel; the classic seven-card implementation remains in the source for compatibility.
 
@@ -119,6 +119,7 @@ every widget with fixture data, without contacting external integrations.
 | Phone battery | `battery` |
 | Computers | `pcswitch` |
 | Photo frame | `photos` |
+| Apps (this device) | `phoneapps` |
 
 ### Weather & sky
 
@@ -165,6 +166,7 @@ every widget with fixture data, without contacting external integrations.
 | On air | `onair` |
 | Rules | `rules` |
 | Battery care | `chargecare` |
+| Clipboard history (Windows only upstream) | `clipboard` |
 
 ### AI & code
 
@@ -283,3 +285,4 @@ every widget with fixture data, without contacting external integrations.
 - Development deck
 - Music deck
 - Computer controls
+- Apps
