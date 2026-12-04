@@ -1769,6 +1769,8 @@ async def daemon_checks(sandbox, check):
             # The microphone, held keys, one display, and where files go.
             async with phone.get(f"{link_url}/v1/mic") as reply:
                 check(reply.status == 503, "microphone: says so when the computer has no sound server to give it to")
+            async with phone.get(f"{link_url}/v1/phone/audio") as reply:
+                check(reply.status == 503, "meeting audio: says so when the computer has no sound server for its microphone and speaker")
             shown = (await read("display"))["outputs"][0]
             async with phone.ws_connect(f"{link_url}/v1/screen?preset=low&display={shown['name']}") as ws:
                 message = await asyncio.wait_for(ws.receive(), 15)

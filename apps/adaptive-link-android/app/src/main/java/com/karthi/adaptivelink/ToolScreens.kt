@@ -454,6 +454,7 @@ fun MorePage(
     var photos by remember { mutableStateOf(store.copyPhotos) }
     var remote by remember { mutableStateOf(store.remoteNotification) }
     var casting by remember { mutableStateOf(store.castFromComputer) }
+    var meetingAudio by remember { mutableStateOf(store.phoneAudio) }
     // What each of those needs from Android is asked for when it is turned on.
     val askFor = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
         if (granted.values.any { !it }) note = "Without that permission the phone cannot do it."
@@ -464,6 +465,13 @@ fun MorePage(
     // Android 13 and later ask before an app may show notifications at all.
     val askToNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!granted) note = "Without that permission the phone cannot show them."
+    }
+    val askForMeetingAudio = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        meetingAudio = granted
+        store.phoneAudio = granted
+        note = if (granted) "Phone Microphone and Phone Speaker will appear while the computer is connected."
+            else "Microphone permission is needed to use the phone for meetings."
+        EventsService.sync(activity)
     }
 
     fun listen() {
@@ -606,6 +614,17 @@ fun MorePage(
                 Muted(if (PhoneControl.enabled(activity)) "Clicks and typing in the computer's window are done on this phone. \"link-cli.py phone-screen\" on the computer asks for it from there."
                     else "Until you allow it in Android's accessibility settings, the computer shows this phone's screen but cannot use it.")
             }
+            Together("Use this phone's microphone and speaker for meetings", meetingAudio) { wanted ->
+                if (wanted && ContextCompat.checkSelfPermission(activity, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    activity.awayOnPurpose = true
+                    askForMeetingAudio.launch(Manifest.permission.RECORD_AUDIO)
+                } else {
+                    meetingAudio = wanted
+                    store.phoneAudio = wanted
+                    listen()
+                }
+            }
+            if (meetingAudio) Muted("On the laptop, choose “Phone Microphone” and “Phone Speaker” in the meeting app. The phone may stay locked with its screen off; Adaptive Link keeps a visible background notification while they are available.")
             if (store.listens) Muted("The phone stays connected to the computer for these, and says so in its notification shade.")
         }
 

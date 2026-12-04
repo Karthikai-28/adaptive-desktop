@@ -347,7 +347,7 @@ and responses arriving after a computer switch are discarded.
 | Presenter | Next and previous slide (also on the phone's volume buttons), start, blank, end, a timer |
 | Run | A command, with its output; or started and left running (a player, an app). Commands you run often are kept as buttons |
 | Files | Browse, open a file on the computer (play a movie), download to the phone, send a file to `~/Downloads/Phone` |
-| Webcam | The phone's camera as "Phone Camera" in any app that takes a webcam, and its microphone as "Phone Microphone" |
+| Webcam | The phone's camera as "Phone Camera" in any app that takes a webcam; meeting audio is kept separately under More |
 | Tasks | Load, memory and disks, the battery (time left, wear), temperatures and fans, the power profile; the processes, found by name; pause, resume, end or kill one of yours, alone or with everything it started; make it less important |
 | Devices | What is plugged in over USB, each switched off and on (as if unplugged); the drives: browse, mount, unmount, safely remove |
 | Network | Each connection with its addresses and its speed; Wi-Fi on and off, the networks in range and joining one (with its password if it is new), connecting and disconnecting, VPNs up and down |
@@ -402,7 +402,7 @@ And without opening the app:
 Switches on the computer narrow that, each taking effect at once:
 
 ```sh
-scripts/link-cli.py allow input off    # watch only: no pointer, keyboard or launching apps,
+scripts/link-cli.py allow input off    # watch only: no pointer, keyboard, launching apps or phone audio,
                                        # and no change to the network, the drives, USB or the desktop
 scripts/link-cli.py allow exec off     # no Run screen and no Tasks screen
 scripts/link-cli.py allow files off    # no file access
@@ -807,6 +807,16 @@ is enabled by the one-time v2 migration; turning it off afterwards is explicit
 and persists. The phone keeps a connection open for enabled background
 features and says so in its notification shade.
 
+- **Meeting audio.** Turn on *Use this phone's microphone and speaker for
+  meetings*. The laptop then has a `Phone Microphone` input and a `Phone
+  Speaker` output; choose both in Meet, Teams, Zoom, or another meeting app.
+  Audio is carried over the authenticated Link. Android's voice-communication
+  path supplies echo cancellation, and the laptop output is a virtual sink so
+  it is not also played by the laptop. The app activity and phone screen may be
+  closed or locked. Android requires the low-priority Adaptive Link foreground
+  notification while the microphone remains available. The devices disappear
+  when the switch is turned off or the phone disconnects, and reconnect with
+  the Link.
 - **Protected clipboard v2.** `link-cli.py allow clipboard on`, and the switch
   in the app. Text, links, PNG and JPEG images use SHA-256 identities to avoid
   echo loops. Text is limited to 20,000 characters; images to 8 MiB and 64

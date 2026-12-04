@@ -10,7 +10,8 @@ two of them keeping each other company:
               (unlocking it; sudo, through scripts/link-approve.py)
   the phone   its battery and signal, its calls and text messages shown on
               the computer, a text sent from the computer, and making it ring
-  microphone  the phone's microphone as one the computer's apps can choose
+  meeting audio  the phone's microphone and speaker as devices the computer's
+                 apps can choose
 
 What decides - what is a one-time code, what is a phone number, whether an
 approval is really the phone's - has no machine in it and is checked directly
@@ -253,6 +254,8 @@ async def watch_clipboard(events, read, wanted, came_from_phone, publish=None):
 MIC_SINK = "adaptive_phone_mic"
 MIC_SOURCE = "adaptive_phone_mic_source"
 MIC_RATE = 16000
+SPEAKER_SINK = "adaptive_phone_speaker"
+SPEAKER_RATE = 48000
 
 
 def _pactl(*args):
@@ -318,3 +321,92 @@ class Microphone:
         for module in reversed(self._modules):
             _pactl("unload-module", module)
         self._modules = []
+
+
+class Speaker:
+    """A computer output whose sound is carried to the phone.
+
+    Meeting apps can choose ``Phone Speaker`` like a headset.  It is a null
+    sink, so the same sound is not also played by the laptop; its monitor is
+    captured as 48 kHz stereo PCM and handed to the phone connection.
+    """
+
+    def __init__(self, on_pcm):
+        self._on_pcm = on_pcm
+        self._modules = []
+        self._pipeline = None
+        self._sink = None
+        self._gst = None
+
+    def start(self):
+        import gi
+        gi.require_version("Gst", "1.0")
+        from gi.repository import Gst
+        Gst.init(None)
+        self._gst = Gst
+        ok, module = _pactl(
+            "load-module", "module-null-sink", f"sink_name={SPEAKER_SINK}",
+            f"rate={SPEAKER_RATE}", "channels=2",
+            "sink_properties=device.description=Phone_Speaker")
+        if not ok:
+            return False
+        self._modules.append(module)
+        try:
+            self._pipeline = Gst.parse_launch(
+                f"pulsesrc device={SPEAKER_SINK}.monitor ! queue leaky=downstream max-size-time=200000000 "
+                f"! audioconvert ! audioresample "
+                f"! audio/x-raw,format=S16LE,rate={SPEAKER_RATE},channels=2,layout=interleaved "
+                "! appsink name=sink emit-signals=true sync=false max-buffers=4 drop=true")
+        except Exception:  # noqa: BLE001 - GLib reports pipeline construction errors
+            self.stop()
+            return False
+        self._sink = self._pipeline.get_by_name("sink")
+        self._sink.connect("new-sample", self._sample)
+        self._pipeline.set_state(Gst.State.PLAYING)
+        return True
+
+    def _sample(self, sink):
+        sample = sink.emit("pull-sample")
+        if sample is None:
+            return self._gst.FlowReturn.ERROR
+        buffer = sample.get_buffer()
+        ok, mapped = buffer.map(self._gst.MapFlags.READ)
+        if ok:
+            try:
+                self._on_pcm(bytes(mapped.data))
+            finally:
+                buffer.unmap(mapped)
+        return self._gst.FlowReturn.OK
+
+    def stop(self):
+        if self._pipeline is not None and self._gst is not None:
+            self._pipeline.set_state(self._gst.State.NULL)
+            self._pipeline = None
+            self._sink = None
+        for module in reversed(self._modules):
+            _pactl("unload-module", module)
+        self._modules = []
+
+
+class MeetingAudio:
+    """The phone as a full-duplex meeting headset."""
+
+    def __init__(self, on_speaker_pcm):
+        self.microphone = Microphone()
+        self.speaker = Speaker(on_speaker_pcm)
+
+    def start(self):
+        if not self.microphone.start():
+            self.stop()
+            return False
+        if not self.speaker.start():
+            self.stop()
+            return False
+        return True
+
+    def push_microphone(self, pcm):
+        return self.microphone.push(pcm)
+
+    def stop(self):
+        self.speaker.stop()
+        self.microphone.stop()

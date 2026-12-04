@@ -870,6 +870,8 @@ def screens(check, adb, device, control, build_env, sandbox):
     def notified(text):
         return text in sh("shell", "dumpsys", "notification", "--noredact")
 
+    step(has("Use this phone's microphone and speaker for meetings"),
+         "meeting audio: offered as a background phone-and-computer feature")
     switch("Find this phone")
     time.sleep(5)
     rang = control.call("POST", "/ring")["ok"]

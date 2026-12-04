@@ -67,6 +67,8 @@ import org.json.JSONObject
 class EventsService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var listening: Job? = null
+    private var phoneAudio: Job? = null
+    private var phoneAudioReady = false
     private val listenLock = Mutex()
     private var networkChange: Job? = null
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
@@ -114,10 +116,12 @@ class EventsService : Service() {
             return START_NOT_STICKY
         }
         channels(this)
+        val wantsPhoneAudio = store.phoneAudio && ContextCompat.checkSelfPermission(
+            this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         val shown = NotificationCompat.Builder(this, CHANNEL_SERVICE)
             .setSmallIcon(R.drawable.ic_launcher)
             .setContentTitle(store.computer?.name)
-            .setContentText("Connected to this phone")
+            .setContentText(if (wantsPhoneAudio) "Phone meeting audio enabled" else "Connected to this phone")
             .setOngoing(true)
             .setContentIntent(openApp(this))
         if (store.remoteNotification) {
@@ -133,9 +137,25 @@ class EventsService : Service() {
             shown.addAction(0, "Send clipboard now", copy)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(ONGOING_ID, shown.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            phoneAudioReady = if (wantsPhoneAudio) {
+                try {
+                    startForeground(ONGOING_ID, shown.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+                    true
+                } catch (_: SecurityException) {
+                    // Android blocks microphone capture when a service is first
+                    // restored from boot/background. Keep the Link alive; the
+                    // next start while the app is visible retries this type.
+                    startForeground(ONGOING_ID, shown.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+                    false
+                }
+            } else {
+                startForeground(ONGOING_ID, shown.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+                false
+            }
         } else {
             startForeground(ONGOING_ID, shown.build())
+            phoneAudioReady = wantsPhoneAudio
         }
         // Started again when a switch changes: listen afresh, for what is wanted now.
         restartListening()
@@ -154,9 +174,25 @@ class EventsService : Service() {
     @Synchronized
     private fun restartListening() {
         listening?.cancel()
+        phoneAudio?.cancel()
         listening = scope.launch {
             listenLock.withLock { listen() }
         }
+        if (phoneAudioReady) phoneAudio = scope.launch { listenPhoneAudio() }
+    }
+
+    private suspend fun listenPhoneAudio() {
+        keepConnected(
+            wanted = {
+                Store(this).phoneAudio && Store(this).computer != null &&
+                    ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            },
+            connect = { Link.client(this)?.connect() != null },
+            session = {
+                val client = Link.client(this)
+                if (client != null) PhoneAudioSession(this, client).run() else false
+            },
+        )
     }
 
     private fun kinds(store: Store): List<String> = listOfNotNull(

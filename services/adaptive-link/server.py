@@ -445,6 +445,7 @@ class Link:
         add.add_post("/v1/phone/call", self.h_phone_call)
         add.add_post("/v1/phone/sent", self.h_phone_sent)
         add.add_get("/v1/mic", self.h_mic)
+        add.add_get("/v1/phone/audio", self.h_phone_audio)
         add.add_post("/v1/ask", self.h_ask)
         add.add_post("/v1/do", self.h_do)
         add.add_get("/v1/actions", self.h_actions)
@@ -1656,6 +1657,60 @@ class Link:
                     microphone.push(message.data)
         finally:
             await asyncio.to_thread(microphone.stop)
+        return ws
+
+    async def h_phone_audio(self, request):
+        """The phone as a selectable microphone and speaker for computer apps.
+
+        Phone-to-computer binary frames are 16 kHz mono S16LE microphone PCM;
+        computer-to-phone frames are 48 kHz stereo S16LE speaker PCM.
+        """
+        if not self._allowed("allow_input"):
+            return json_error(403, "the computer is view-only")
+        loop = asyncio.get_running_loop()
+        outgoing = asyncio.Queue(maxsize=8)
+        open_connection = True
+
+        def enqueue(pcm):
+            def put():
+                if not open_connection:
+                    return
+                if outgoing.full():
+                    try:
+                        outgoing.get_nowait()
+                    except asyncio.QueueEmpty:
+                        pass
+                outgoing.put_nowait(pcm)
+            loop.call_soon_threadsafe(put)
+
+        audio = companion.MeetingAudio(enqueue)
+        if not await asyncio.to_thread(audio.start):
+            await asyncio.to_thread(audio.stop)
+            return json_error(503, "the computer has no sound server to provide phone audio")
+        ws = web.WebSocketResponse(heartbeat=20, max_msg_size=256 * 1024)
+        try:
+            await ws.prepare(request)
+        except Exception:
+            open_connection = False
+            await asyncio.to_thread(audio.stop)
+            raise
+        self._track(ws)
+        self.audit.write(request["peer"], "phone audio")
+
+        async def send_speaker():
+            while True:
+                await ws.send_bytes(await outgoing.get())
+
+        writer = asyncio.create_task(send_speaker())
+        try:
+            async for message in ws:
+                if message.type == WSMsgType.BINARY:
+                    audio.push_microphone(message.data)
+        finally:
+            open_connection = False
+            writer.cancel()
+            await asyncio.gather(writer, return_exceptions=True)
+            await asyncio.to_thread(audio.stop)
         return ws
 
     # -------------------------------------------------------------- pairing

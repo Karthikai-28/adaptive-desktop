@@ -861,11 +861,14 @@ Everything about it, and its security model, is in `docs/ADAPTIVE_LINK.md`.
   SHA-256 before changing either clipboard; clipboard content never reaches the
   audit log. Android's foreground-only read rule is handled on focus plus a
   **Send clipboard now** notification action.
-- ✅ **More of the phone used**: its microphone as a microphone on the
-  computer, a document scanner, the phone aimed as a pointer, dictation, NFC
+- ✅ **More of the phone used**: persistent meeting audio exposes its
+  microphone and speaker as selectable laptop devices while the app and phone
+  screen are closed (foreground notification, reconnect, echo cancellation),
+  plus a document scanner, the phone aimed as a pointer, dictation, NFC
   tags that press the owner's own buttons, a game pad, a page of the owner's
   own controls, several computers, a two-pane layout on tablets, one display
-  or the phone as another. 🔬 Everything an emulator has no hardware for.
+  or the phone as another. 🔬 Real screen-off meeting audio and everything an
+  emulator has no hardware for still need a physical-device check.
 - ✅ **One way in, and what comes after features** (`docs/SUPERPOWERS.md`):
   asking in ordinary words from the phone, `link-cli.py ask` and the palette;
   undo; chains; scenes; plug-in actions; `link-cli.py doctor`; state pushed

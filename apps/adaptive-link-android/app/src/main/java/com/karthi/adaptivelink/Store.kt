@@ -146,10 +146,15 @@ class Store(context: Context) {
         get() = prefs.getBoolean("cast_from_computer", false)
         set(value) { prefs.edit().putBoolean("cast_from_computer", value).commit() }
 
+    /** Keep this phone available as the computer's meeting microphone and speaker. */
+    var phoneAudio: Boolean
+        get() = prefs.getBoolean("phone_audio", false)
+        set(value) { prefs.edit().putBoolean("phone_audio", value).commit() }
+
     /** Whether anything needs the phone to stay connected to the computer. */
     val listens: Boolean
         get() = computer != null || computerAlerts || computerNotifications || syncClipboard || findPhone || approvals || presence ||
-            phoneMessages || copyPhotos || remoteNotification || castFromComputer || officeAlerts
+            phoneMessages || copyPhotos || remoteNotification || castFromComputer || phoneAudio || officeAlerts
 
     /** The last thing the computer said that this phone has shown. */
     var lastEvent: Long
