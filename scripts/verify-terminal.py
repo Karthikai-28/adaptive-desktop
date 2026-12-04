@@ -46,18 +46,34 @@ with tempfile.TemporaryDirectory(prefix="adaptive-terminal-") as temporary:
     profile = config / "karthi-shell/terminator-modern.conf"
     profile.parent.mkdir(parents=True)
     profile.write_text("[profiles]\n")
-    with patch.dict(os.environ, {"XDG_CONFIG_HOME": str(config), "KARTHI_MODERN_LOADED": "1",
-                                 "KARTHI_HUD_SHOWN": "1", "KARTHI_SHELL_MODE": "classic"}), \
-            patch.object(launcher.shutil, "which", return_value="/usr/bin/terminator"), \
-            patch.object(launcher.sys, "argv", ["x-terminal-emulator", "-e", *payload]), \
-            patch.object(launcher.os, "execve") as execute:
-        launcher.main()
-        binary, argv, env = execute.call_args.args
+    def launched(binary, argv, env):
         assert binary == "/usr/bin/terminator"
         assert argv[-len(payload)-1:] == ["-x", *payload]
         assert str(profile) in argv and "--no-dbus" in argv and "modern" in argv
         assert env["KARTHI_SHELL_MODE"] == "modern"
         assert "KARTHI_MODERN_LOADED" not in env and "KARTHI_HUD_SHOWN" not in env
+
+    inherited = {"XDG_CONFIG_HOME": str(config), "KARTHI_MODERN_LOADED": "1",
+                 "KARTHI_HUD_SHOWN": "1", "KARTHI_SHELL_MODE": "classic"}
+    # Terminator runs inside this process (so the window gets KTERM's name and icon); nothing is
+    # really started: a check must never open a terminal on the desktop.
+    with patch.dict(os.environ, inherited), \
+            patch.object(launcher.shutil, "which", return_value="/usr/bin/terminator"), \
+            patch.object(launcher.sys, "argv", ["x-terminal-emulator", "-e", *payload]), \
+            patch.object(launcher.runpy, "run_path") as run, \
+            patch.object(launcher.os, "execve") as execute:
+        launcher.main()
+        assert not execute.called and run.call_args.args == ("/usr/bin/terminator",)
+        assert run.call_args.kwargs == {"run_name": "__main__"}
+        launched(run.call_args.args[0], list(launcher.sys.argv), dict(os.environ))
+    # Where Terminator cannot run in-process, the same command is executed instead.
+    with patch.dict(os.environ, inherited), \
+            patch.object(launcher.shutil, "which", return_value="/usr/bin/terminator"), \
+            patch.object(launcher.sys, "argv", ["x-terminal-emulator", "-e", *payload]), \
+            patch.object(launcher.runpy, "run_path", side_effect=RuntimeError("no GTK")), \
+            patch.object(launcher.os, "execve") as execute:
+        launcher.main()
+        launched(*execute.call_args.args)
     print("PASS modern profile and fresh KTERM shell initialization")
 
     # Run the generated ROS Zsh rc file, with a fake distro and an overlay
