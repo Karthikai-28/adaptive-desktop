@@ -1279,6 +1279,7 @@ class Link:
             self.presence.arrive(caller["fingerprint"], request["peer"])
             if self.presence.locked_here:
                 asyncio.ensure_future(self._offer_unlock())
+        closing = waiting = None
         try:
             for item in missed:
                 await ws.send_json(item)
@@ -1287,7 +1288,6 @@ class Link:
                 waiting = asyncio.ensure_future(queue.get())
                 done, _pending = await asyncio.wait({waiting, closing}, return_when=asyncio.FIRST_COMPLETED)
                 if waiting not in done:
-                    waiting.cancel()
                     break
                 item = waiting.result()
                 if may(item["kind"]):
@@ -1296,6 +1296,11 @@ class Link:
         except (ConnectionResetError, asyncio.CancelledError):
             pass
         finally:
+            # A phone that drops mid-wait cancels this handler: its helper tasks go with it,
+            # instead of being destroyed pending ("cannot reuse already awaited coroutine").
+            for task in (waiting, closing):
+                if task is not None and not task.done():
+                    task.cancel()
             self.events.leave(queue)
             self.claude.listeners.pop(queue, None)
             self.claude.revoke()
