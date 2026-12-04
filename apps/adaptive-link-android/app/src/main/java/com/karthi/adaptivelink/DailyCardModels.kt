@@ -42,7 +42,7 @@ internal object DailyCardText {
         "Connected · " + when (reading.data?.optString("via")) { "usb" -> "USB"; "lan" -> "LAN"; "direct" -> "Direct"; else -> "Link" }
     private fun number(data: JSONObject?, key: String): Double? = data?.optDouble(key)?.takeIf { it.isFinite() && it >= 0 }
     private fun gb(value: Double) = String.format(Locale.getDefault(), "%.1f GB", value / 1073741824)
-    fun health(summary: JSONObject?, health: JSONObject?): String {
+    fun healthRows(summary: JSONObject?, health: JSONObject?): List<Pair<String, String>> {
         val battery = health?.optJSONObject("battery")
         val percent = number(battery, "percent")?.takeIf { it <= 100 }
         val memory = summary?.optJSONObject("memory")
@@ -52,12 +52,14 @@ internal object DailyCardText {
         val disks = summary?.optJSONArray("disks")
         val free = disks?.let { (0 until it.length()).mapNotNull { i -> number(it.optJSONObject(i), "free") }.takeIf { it.isNotEmpty() } }
         return listOf(
-            "Battery: " + (percent?.let { "${it.toInt()}%" + if (battery?.optBoolean("charging") == true) " · charging" else "" } ?: "Unavailable"),
-            "Memory: " + (if (total != null && available != null && available <= total) "${gb(total - available)} / ${gb(total)}" else "Unavailable"),
-            "CPU load (1 min): " + (load?.let { String.format(Locale.getDefault(), "%.2f", it) } ?: "Unavailable"),
-            "Disk free: " + (free?.joinToString(" · ") { gb(it) } ?: "Unavailable")
-        ).joinToString("\n")
+            "Battery" to (percent?.let { "${it.toInt()}%" + if (battery?.optBoolean("charging") == true) " · charging" else "" } ?: "Unavailable"),
+            "Memory" to (if (total != null && available != null && available <= total) "${gb(total - available)} / ${gb(total)}" else "Unavailable"),
+            "CPU load (1 min)" to (load?.let { String.format(Locale.getDefault(), "%.2f", it) } ?: "Unavailable"),
+            "Disk free" to (free?.joinToString(" · ") { gb(it) } ?: "Unavailable"),
+        )
     }
+    fun health(summary: JSONObject?, health: JSONObject?): String =
+        healthRows(summary, health).joinToString("\n") { (label, value) -> "$label: $value" }
 }
 
 internal data class CardReading(val data: JSONObject? = null, val at: Long = 0, val fresh: Boolean = false, val error: String? = null) {

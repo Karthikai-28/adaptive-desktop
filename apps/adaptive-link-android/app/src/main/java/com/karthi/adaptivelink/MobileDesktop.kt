@@ -62,14 +62,14 @@ internal class ShellStore(activity: MainActivity, fingerprint: String) {
         }
         private set
     fun defaults() = JSONObject().put("schema", 1).put("revision", 0)
-        .put("pins", JSONArray(listOf("native:office", "native:files", "native:control", "native:connections")))
-        .put("dock", JSONArray(listOf("native:drawer", "native:files", "native:control")))
-        .put("folders", JSONObject()).put("recent", JSONArray()).put("office_pinned", true)
+        .put("pins", JSONArray()).put("dock", JSONArray())
+        .put("folders", JSONObject()).put("recent", JSONArray()).put("office_pinned", true).put("tabs_v1", true)
     init {
-        // Home screens saved before the Office existed get it pinned once; unpinning it later sticks.
-        if (!data.optBoolean("office_pinned")) {
-            val pins = data.optJSONArray("pins").strings()
-            runCatching { save(data.copyJson().put("pins", JSONArray(listOf("native:office") + pins.filterNot { it == "native:office" })).put("office_pinned", true)) }
+        // The bottom bar holds Office, Files, Control and the rest: Home screens saved before it
+        // lose those pins and the dock once, so nothing is shown twice. Pins made later stick.
+        if (!data.optBoolean("tabs_v1")) {
+            val pins = data.optJSONArray("pins").strings().filterNot { it in ShellTabs.ids }
+            runCatching { save(data.copyJson().put("pins", JSONArray(pins)).put("dock", JSONArray()).put("tabs_v1", true).put("dirty", true)) }
         }
     }
     @Synchronized fun save(value: JSONObject) {
@@ -122,54 +122,37 @@ private fun usageColour(used: Double) = when {
 private fun AiUsageCard(usage: JSONObject?, loading: Boolean, message: String, retry: () -> Unit) {
     var weekly by remember { mutableStateOf(false) }
     val providers = listOf("claude" to "Claude", "gemini" to "Gemini")
-    fun window(provider: JSONObject?, week: Boolean): JSONObject? = provider?.optJSONArray("windows").rows()
-        .firstOrNull { !it.optBoolean("expired") && it.optString("label").startsWith("Weekly", true) == week }
-    Surface(
-        shape = RoundedCornerShape(14.dp), color = Color(0xFF1C1C1E),
-        border = BorderStroke(0.5.dp, Color(0x22FFFFFF)),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-    ) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
-            .pointerInput(Unit) {
-                var distance = 0f
-                detectHorizontalDragGestures(onHorizontalDrag = { _, amount -> distance += amount }, onDragEnd = {
-                    if (kotlin.math.abs(distance) > 48f) weekly = distance < 0
-                    distance = 0f
-                })
-            }) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.AutoAwesome, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(6.dp))
-                Text("AI usage", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.weight(1f))
-                if (loading) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 1.5.dp)
-                else IconButton(onClick = retry, modifier = Modifier.size(48.dp)) { Icon(Icons.Default.Refresh, "Refresh AI usage", Modifier.size(20.dp)) }
+    HomeTile("AI usage", Icons.Default.AutoAwesome, caption = message.ifBlank { null },
+        modifier = Modifier.pointerInput(Unit) {
+            var distance = 0f
+            detectHorizontalDragGestures(onHorizontalDrag = { _, amount -> distance += amount }, onDragEnd = {
+                if (kotlin.math.abs(distance) > 48f) weekly = distance < 0
+                distance = 0f
+            })
+        }, action = TileButton(Icons.Default.Refresh, "Refresh AI usage", retry, loading)) {
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().height(36.dp)) {
+            listOf(false to "Current", true to "Weekly").forEachIndexed { index, (week, title) ->
+                SegmentedButton(selected = weekly == week, onClick = { weekly = week },
+                    shape = SegmentedButtonDefaults.itemShape(index, 2), label = { Text(title, style = MaterialTheme.typography.labelMedium) })
             }
-            if (message.isNotBlank()) Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(8.dp))
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                listOf(false to "Current", true to "Weekly").forEachIndexed { index, (week, title) ->
-                    SegmentedButton(selected = weekly == week, onClick = { weekly = week },
-                        shape = SegmentedButtonDefaults.itemShape(index, 2), label = { Text(title) })
-                }
-            }
-            Spacer(Modifier.height(5.dp))
-            AnimatedContent(weekly, transitionSpec = { fadeIn(spring()) togetherWith fadeOut(spring()) }, label = "usage-window") { selectedWeek ->
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    providers.forEach { (key, label) ->
-                        val provider = usage?.optJSONObject(key)
-                        val reading = UsageState.window(usage, key, selectedWeek)
-                        val used = reading?.optDouble("used")?.takeIf { it.isFinite() }?.toFloat()?.coerceIn(0f, 100f)
-                        val progress by animateFloatAsState(used ?: 0f, animationSpec = spring(), label = "$key-progress")
-                        val tint by animateColorAsState(used?.let { usageColour(it.toDouble()) } ?: Color(0xFF48484A), label = "$key-color")
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF2C2C2E)).padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(label, Modifier.width(62.dp), fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                            Column(Modifier.weight(1f)) {
-                                LinearProgressIndicator(progress = { progress / 100f }, Modifier.fillMaxWidth().height(5.dp).clip(CircleShape), color = tint, trackColor = Color(0xFF48484A))
-                                Text(reading?.optString("label").orEmpty().ifBlank { if (provider?.optString("error").isNullOrBlank()) "Not reported" else "Unavailable" }, fontSize = 10.sp, color = Color(0xFFAEAEB2), maxLines = 1)
-                            }
-                            Text(used?.let { "${it.toInt()}%" } ?: "—", Modifier.width(42.dp), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = tint, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+        }
+        AnimatedContent(weekly, transitionSpec = { fadeIn(spring()) togetherWith fadeOut(spring()) }, label = "usage-window") { selectedWeek ->
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                providers.forEach { (key, label) ->
+                    val provider = usage?.optJSONObject(key)
+                    val reading = UsageState.window(usage, key, selectedWeek)
+                    val used = reading?.optDouble("used")?.takeIf { it.isFinite() }?.toFloat()?.coerceIn(0f, 100f)
+                    val progress by animateFloatAsState(used ?: 0f, animationSpec = spring(), label = "$key-progress")
+                    val tint by animateColorAsState(used?.let { usageColour(it.toDouble()) } ?: MaterialTheme.colorScheme.surfaceContainerHighest, label = "$key-color")
+                    val detail = listOfNotNull(reading?.optString("label")?.ifBlank { null }
+                        ?: if (provider?.optString("error").isNullOrBlank()) "Not reported" else "Unavailable", UsageState.staleNote(usage, key)).joinToString(" · ")
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(label, Modifier.width(58.dp), style = MaterialTheme.typography.labelMedium)
+                        Column(Modifier.weight(1f)) {
+                            LinearProgressIndicator(progress = { progress / 100f }, Modifier.fillMaxWidth().height(5.dp).clip(CircleShape), color = tint, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest)
+                            Text(detail, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
+                        Text(used?.let { "${it.toInt()}%" } ?: "—", Modifier.width(42.dp), style = MaterialTheme.typography.labelLarge, color = tint, textAlign = androidx.compose.ui.text.style.TextAlign.End)
                     }
                 }
             }
@@ -648,9 +631,6 @@ internal fun MobileDesktop(activity: MainActivity, client: LinkClient, store: St
     }
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().systemBarsPadding()) {
-        if (location != "continue" && location != "app" && !compactDrawer && !(location == "native" && nativePage == Page.Office)) LinkActivityIsland(online, busy, running.size, client.computer.name, note,
-            onOpen = { visit("recents") }, onSettings = { nativePage = Page.Island; visit("native") },
-            onRefresh = { refreshEpoch++; usageRetry++ }, onReconnect = { online = false; state.status = null; note = "Reconnecting…"; reconnectEpoch++; usageRetry++ })
         if (editLayouts) {
             Box(Modifier.weight(1f)) { LayoutManager(activity, client, cache, selectedApp,
                 apps.firstOrNull { it.optString("id") == selectedApp }?.optString("name") ?: "Custom controls", profile,
@@ -803,17 +783,21 @@ internal fun MobileDesktop(activity: MainActivity, client: LinkClient, store: St
             }
             else -> Column(Modifier.fillMaxSize().then(if (destination == "home") Modifier.verticalScroll(rememberScrollState()) else Modifier)) {
                 if (!compactDrawer) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) { Text(if (location == "drawer") "All apps" else "Home", style = MaterialTheme.typography.headlineMedium)
-                        Text(client.computer.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    IconButton(onClick = { visit("control") }, modifier = Modifier.size(48.dp).clip(CircleShape).background(Color(0x22FFFFFF))) {
-                        Icon(Icons.Default.Tune, "Control Center", modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurface)
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Box {
-                        IconButton(onClick = { homeMenu = true }, modifier = Modifier.size(48.dp).clip(CircleShape).background(Color(0x22FFFFFF))) {
-                            Icon(Icons.Default.MoreVert, "Phone apps settings", modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurface)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(7.dp).clip(CircleShape).background(if (online) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error))
+                            Spacer(Modifier.width(6.dp))
+                            Text(client.computer.name + if (online) "" else " · " + if (state.connecting) "connecting…" else "offline",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
+                    }
+                    TileAction(Icons.Default.Refresh, "Refresh", busy) { refreshEpoch++; usageRetry++ }
+                    TileAction(if (online) Icons.Default.Link else Icons.Default.LinkOff, "Reconnect", false) {
+                        online = false; state.status = null; note = "Reconnecting…"; reconnectEpoch++; usageRetry++
+                    }
+                    Box {
+                        TileAction(Icons.Default.MoreVert, "Phone apps settings") { homeMenu = true }
                         DropdownMenu(homeMenu, { homeMenu = false }) {
                             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) DropdownMenuItem(
                                 text = { Text("Wallpaper colours") }, leadingIcon = { Icon(Icons.Default.Palette, null) },
@@ -831,10 +815,6 @@ internal fun MobileDesktop(activity: MainActivity, client: LinkClient, store: St
                             }
                         }
                     }
-                }
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { refreshEpoch++; usageRetry++ }, enabled = !busy) { Icon(Icons.Default.Refresh, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Refresh") }
-                    TextButton(onClick = { online = false; state.status = null; note = "Reconnecting…"; reconnectEpoch++; usageRetry++ }, enabled = !busy) { Icon(Icons.Default.Link, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Reconnect") }
                 }
                 }
                 if (location == "drawer") {
@@ -858,7 +838,7 @@ internal fun MobileDesktop(activity: MainActivity, client: LinkClient, store: St
                     Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         categories.forEach { c -> FilterChip(category == c, { category = c }, label = { Text(c) }) }
                     }
-                    grid(all.filter { app -> app.optString("name").contains(query, true) && when {
+                    grid(all.filter { app -> app.optString("id") !in ShellTabs.ids && app.optString("name").contains(query, true) && when {
                         category == "All" -> true
                         category == "Favorites" -> app.optString("id") in pinned
                         category.startsWith("Folder: ") -> folders.optString(app.optString("id")) == category.removePrefix("Folder: ")
@@ -868,8 +848,11 @@ internal fun MobileDesktop(activity: MainActivity, client: LinkClient, store: St
                     layout.optJSONObject("offline_copy")?.let { copy -> TextButton(onClick = {
                         persist(copy.copyJson().put("revision", layout.optInt("revision")))
                     }) { Text("Restore offline Home organization") } }
-                    Text("Pinned", Modifier.padding(start = 16.dp, top = 4.dp), style = MaterialTheme.typography.titleSmall, color = Color(0xFF8E8E93))
-                    PinnedRows(pinned.mapNotNull { pin -> all.firstOrNull { it.optString("id") == pin } }, columns) { app, modifier -> cell(app, modifier) }
+                    val pinnedApps = pinned.filterNot { it in ShellTabs.ids }.mapNotNull { pin -> all.firstOrNull { it.optString("id") == pin } }
+                    if (pinnedApps.isNotEmpty()) {
+                        Text("Pinned", Modifier.padding(start = 16.dp, top = 4.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        PinnedRows(pinnedApps, columns) { app, modifier -> cell(app, modifier) }
+                    }
                     if (liveWindows.isNotEmpty()) {
                         Text("Continue", Modifier.padding(start = 16.dp, top = 4.dp), style = MaterialTheme.typography.titleSmall, color = Color(0xFF8E8E93))
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
@@ -949,34 +932,13 @@ internal fun MobileDesktop(activity: MainActivity, client: LinkClient, store: St
         }
         // The Office has its own tabs and connection line: it fills the screen without the shell's.
         val ownChrome = (location == "native" && nativePage == Page.Office) || location == "continue"
-        if (!ownChrome && (location != "app" || !online || note.startsWith("Step"))) Text(note, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall,
+        if (!ownChrome && note.isNotBlank() && note != "Connected · ${client.computer.name}" && (location != "app" || !online || note.startsWith("Step"))) Text(note, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (location == "home" && !editLayouts) HomeDock(
-            layout.optJSONArray("dock").strings().map { aid -> DockEntry(aid, all.firstOrNull { it.optString("id") == aid }?.optString("name") ?: aid, aid in running) },
-            onOpen = { activate(it) },
-            onOrganize = { aid -> organizing = all.firstOrNull { it.optString("id") == aid } },
-        ) { aid, size -> AppTile(client, all.firstOrNull { it.optString("id") == aid } ?: JSONObject().put("id", aid), nativeSymbol(aid), size) }
-        if (!ownChrome) NavigationBar(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).clip(RoundedCornerShape(30.dp)),
-            containerColor = Color(0xFF1C1C1E),
-            windowInsets = WindowInsets(0, 0, 0, 0),
-            tonalElevation = 0.dp,
-        ) {
-            NavigationBarItem(
-                selected = location == "home", onClick = { goHome() },
-                icon = { Icon(Icons.Default.Home, "Home") },
-                label = { Text("Home", fontWeight = FontWeight.Medium) },
-            )
-            NavigationBarItem(
-                selected = location == "drawer", onClick = { editLayouts = false; visit("drawer") },
-                icon = { Icon(Icons.Default.Apps, "Apps") },
-                label = { Text("All Apps", fontWeight = FontWeight.Medium) },
-            )
-            NavigationBarItem(
-                selected = location == "recents", onClick = { editLayouts = false; visit("recents") },
-                icon = { Icon(Icons.Default.ViewCarousel, "Recents") },
-                label = { Text("Running", fontWeight = FontWeight.Medium) },
-            )
+        if (!ownChrome) ShellTabBar(ShellTabs.all, ShellTabs.selected(location, nativePage)) { tab ->
+            editLayouts = false; controls = false
+            if (tab.id == ShellTabs.selected(location, nativePage)) return@ShellTabBar
+            goHome()
+            if (tab.route != "home") { if (tab.page != null) { folderPath = "~"; nativePage = tab.page }; visit(tab.route) }
         }
     }
     LaunchOverlay(launching != null, launching?.optString("name").orEmpty(), launching?.optString("layout").orEmpty()) {

@@ -16,6 +16,13 @@ internal object UsageState {
     fun percent(value: JSONObject?, provider: String, weekly: Boolean): Double? =
         window(value, provider, weekly)?.optDouble("used")?.coerceIn(0.0, 100.0)
     fun stale(value: JSONObject?): Boolean = providers.any { value?.optJSONObject(it)?.optBoolean("stale", true) != false }
+    /** When the computer last measured this provider, in milliseconds; 0 when it never did. The report gives seconds. */
+    fun measuredAt(value: JSONObject?, provider: String): Long =
+        value?.optJSONObject(provider)?.optDouble("ts")?.takeIf { it.isFinite() && it > 0 }
+            ?.let { if (it > 1e11) it.toLong() else (it * 1000).toLong() } ?: 0L
+    /** The provider's own age when it is stale ("Updated 7h ago"), so an old reading never passes for a live one. */
+    fun staleNote(value: JSONObject?, provider: String, now: Long = System.currentTimeMillis()): String? =
+        value?.optJSONObject(provider)?.takeIf { it.optBoolean("stale", true) }?.let { DailyCardRules.age(measuredAt(value, provider), now) }
 }
 
 internal class UsageCache(context: Context, fingerprint: String) {
