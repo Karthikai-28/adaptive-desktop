@@ -108,9 +108,10 @@ private fun compatibilityNote(app: JSONObject) = when (app.optString("compatibil
     "failed" -> "Did not start on phone"
     else -> ""
 }
-private val ControlSections = listOf("Dynamic Island" to Page.Island, "Network & Wi-Fi" to Page.Network, "Bluetooth" to Page.Bluetooth,
+private val ControlSections = listOf("Meeting audio (mic & speaker)" to Page.More, "Network & Wi-Fi" to Page.Network, "Bluetooth" to Page.Bluetooth,
     "Sound & displays" to Page.DisplaySound, "Power & accessories" to Page.More, "Storage & devices" to Page.Devices,
-    "Desktop & projects" to Page.Desktop, "Tasks & resources" to Page.Tasks, "User services" to Page.Services)
+    "Desktop & projects" to Page.Desktop, "Tasks & resources" to Page.Tasks, "User services" to Page.Services,
+    "Dynamic Island" to Page.Island)
 
 private fun usageColour(used: Double) = when {
     used >= 95 -> Color(0xFFFF453A)
@@ -690,7 +691,7 @@ internal fun MobileDesktop(activity: MainActivity, client: LinkClient, store: St
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(ControlSections) { (title, page) ->
-                        val symbol = when (page) {
+                        val symbol = if (title.startsWith("Meeting audio")) Icons.Default.Headset else when (page) {
                             Page.Island -> Icons.Default.HorizontalRule
                             Page.Network -> Icons.Default.Wifi
                             Page.Bluetooth -> Icons.Default.Bluetooth
