@@ -3226,7 +3226,7 @@ window.onAndroidBack = () => {
   if (!$('overview').hidden) closeOverview();
   else if (sheet) closeSheet();
   else if (curPage !== homeIndex()) goPage(homeIndex(), true);
-  else openOverview();
+  else return 'leave'; // Adaptive Link: Back on the first page returns to the app this panel lives in
 };
 window.addEventListener('resize', () => { buildLayout(); goPage(curPage, true); fitPageBar(); });
 

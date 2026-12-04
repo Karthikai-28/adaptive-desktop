@@ -479,7 +479,7 @@ class MainActivity : Activity(), SensorEventListener {
             return
         }
         web.setBackgroundColor(0xFF000000.toInt())
-        setContentView(web)
+        setContentView(embeddedFrame(web))
 
         with(web.settings) {
             javaScriptEnabled = true
@@ -786,9 +786,58 @@ class MainActivity : Activity(), SensorEventListener {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        // Kiosk behaviour: Back does not leave the app, it returns to the first page.
+        // Upstream is a kiosk: Back returns to the first page. Embedded in Adaptive Link, Back on the
+        // first page with nothing open goes back to Adaptive Link instead (the page says "leave").
         if (!hasWeb) return super.onBackPressed() // nothing to return to without the panel
-        web.evaluateJavascript("window.onAndroidBack && window.onAndroidBack()", null)
+        web.evaluateJavascript("window.onAndroidBack && window.onAndroidBack()") { answer ->
+            if (answer == "\"leave\"") leaveToHost()
+        }
+    }
+
+    /** Adaptive Link: the app this panel is embedded in, brought back to the front. Not as a home screen. */
+    private fun leaveToHost() {
+        if (intent?.hasCategory(Intent.CATEGORY_HOME) == true) return
+        packageManager.getLaunchIntentForPackage(packageName)?.let {
+            it.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            runCatching { startActivity(it) }
+        }
+        finish()
+    }
+
+    /** Adaptive Link: the panel with a small Home chip in its top corner, clear of the camera cutout. */
+    private fun embeddedFrame(panel: View): View {
+        val density = resources.displayMetrics.density
+        val frame = android.widget.FrameLayout(this)
+        frame.addView(panel, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        if (intent?.hasCategory(Intent.CATEGORY_HOME) == true) return frame
+        val chip = TextView(this).apply {
+            text = "\u2039  Home"
+            contentDescription = "Back to Adaptive Link"
+            setTextColor(0xFFFFFFFF.toInt())
+            textSize = 13f
+            gravity = Gravity.CENTER
+            alpha = 0.6f
+            minHeight = (40 * density).toInt()
+            setPadding((14 * density).toInt(), 0, (16 * density).toInt(), 0)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = 20 * density
+                setColor(0xCC1C1C1E.toInt())
+                setStroke(density.toInt().coerceAtLeast(1), 0x55FFFFFF)
+            }
+            isClickable = true
+            setOnClickListener { leaveToHost() }
+        }
+        val margin = (10 * density).toInt()
+        val params = android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.TOP or Gravity.START).apply { setMargins(margin, margin, margin, margin) }
+        frame.addView(chip, params)
+        frame.setOnApplyWindowInsetsListener { view, insets ->
+            val cutout = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) insets.displayCutout else null
+            params.setMargins(margin + (cutout?.safeInsetLeft ?: 0), margin + (cutout?.safeInsetTop ?: 0), margin, margin)
+            chip.layoutParams = params
+            view.onApplyWindowInsets(insets)
+        }
+        return frame
     }
 
     /** #1035: keeps every count for [logLastRun], and logs it by kind each time it passes the next mark. */

@@ -32,3 +32,10 @@ service and installer live outside this tree. No Phonebox setup script is run.
 Upstream CSS and theme choices are intentionally preserved. The authored-color
 guard excludes only `third_party/phonebox/`; Adaptive's own styles still use tokens.
 Keep local adaptations small and review them when advancing the pinned revision.
+
+Leaving the embedded panel (2026-12-04): upstream is a kiosk whose Back never
+leaves. Embedded, Back on the first page with nothing open returns to
+Adaptive Link (`onAndroidBack` answers `'leave'` instead of opening the page
+overview), and a small "‹ Home" chip in the top corner, clear of the camera
+cutout, does the same. Neither applies when the panel is the phone's home
+screen (HomeAlias).
