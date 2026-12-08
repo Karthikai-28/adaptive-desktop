@@ -75,7 +75,7 @@ Meta window moves, workspace and overview through shellActions.js
 - **The motor and LED** are spoken to directly over libusb (three vendor control requests), because
   libfreenect only opens a Kinect whose camera is on USB. That works on USB power alone. The LED
   blinks green while Air looks for a hand and is solid green while engaged.
-- **Hands** are MediaPipe Hands 0.10.14 (model complexity 0) in a private venv,
+- **Hands** are MediaPipe Hands 0.10.14 (0.10.21 on Ubuntu 24.04's Python 3.12; model complexity 0) in a private venv,
   `.local/air-venv`. The picture is mirrored first, so your right hand moves the pointer right.
 - **The engine** (`gestures.py`) is pure Python with no camera, D-Bus or numpy in it, and
   `scripts/verify-air.py` drives it with synthetic hands built joint by joint

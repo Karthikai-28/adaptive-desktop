@@ -6,7 +6,7 @@
 #
 # It installs, all inside this checkout or your user account, no root:
 #   libfreenect 0.7.5 built into .local/libfreenect      (kinect/build-libfreenect.sh)
-#   MediaPipe 0.10.14 in a private venv, .local/air-venv  (hand landmarks, CPU only)
+#   MediaPipe 0.10.14 (0.10.21 on Python 3.12) in a private venv, .local/air-venv  (hand landmarks, CPU only)
 #   two MediaPipe models in .local/air-models             (everyone in view: a person detector
 #                                                          and a pose landmarker, pinned + checked)
 #   the adaptive-air user service                          (not started at login: Super+G)
@@ -26,7 +26,13 @@ APPS="$HOME/.local/share/applications"
 OLD_STUDIO_ENTRY="com.karthi.KinectStudio.desktop"   # replaced by the Kinect app
 UNIT_DIR="$HOME/.config/systemd/user"
 VENV="$REPO/.local/air-venv"
-PY_PACKAGES=("mediapipe==0.10.14" "numpy<2")
+# 0.10.14 has wheels up to Python 3.11 (22.04); 0.10.21, the last with the
+# solutions API Air uses, has them for 3.12 (24.04).
+if python3 -c 'import sys; sys.exit(sys.version_info[:2] < (3, 12))'; then
+    PY_PACKAGES=("mediapipe==0.10.21" "numpy<2")
+else
+    PY_PACKAGES=("mediapipe==0.10.14" "numpy<2")
+fi
 MODELS="$REPO/.local/air-models"
 # name  url  sha256: pinned versions (the "1" in the path), checked after every download
 MODEL_LIST=(
