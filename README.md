@@ -183,6 +183,10 @@ HUD together and puts every one back when it ends (the same key again, or the
 Control Center's Modes row). Super+Alt+D shows the HUD: load, git, the last
 check you ran, the AI limit. `docs/MODES.md`.
 
+The dock, the island's card, the Control Center and the command palette are
+glass, like Files: the wallpaper blurred once and darkened just enough that
+their text stays readable, never a live blur.
+
 ## Verification
 
 Everything that needs no physical machine, in one run:

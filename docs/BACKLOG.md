@@ -1617,6 +1617,18 @@ on the desktop (Home stays a layer on Super+H), live blur, boot/GDM themes, soun
   `bootstrap.sh` for new machines (here: `sudo apt install mangohud`, not done: needs a password).
   Checks: `verify-modes.js`, `verify-hud.js`, `verify-hud-hook.py`, `verify-settings-modes.py`,
   `verify-modes-nested.sh`, plus the palette, Mario and Settings checks.
+- ✅ Glass on the dock, the island's card, the Control Center (and the network, tasks and ROS 2
+  menus) and the palette: the wallpaper picture Files already uses, blurred once, under a graphite
+  tint baked into a copy of it (`glass-shell-<digest>.png`), lined up with the screen as St's
+  background image (`windowGlass.js` `Surfaces`; the palette from GTK CSS). The tint is the `glass`
+  token's 60%, stepping up the alpha scale only when secondary text would fall below 4.5:1 on the
+  wallpaper's lightest part; the plan's 38% gave 2.7:1 on this laptop's wallpaper. The island card's
+  live background blur is gone. Redrawn by St on the CPU only when a surface changes size or place
+  (about 0.1 ms for the dock, measured); no shader, so the optional refraction was not needed.
+  The dock's inset highlight is off on glass (St drew it as a 3% veil over the picture). Checks:
+  `verify-glass.py` (tint rule, contrast, the tool end to end), `verify-window-glass-nested.sh`
+  (every surface, a screenshot matched to the picture pixel for pixel with a misplaced picture
+  shown to fail, moving parents, no picture), `verify-palette.py` (the palette on the screen).
 
 ### Still to do
 
@@ -1630,6 +1642,8 @@ on the desktop (Home stays a layer on Super+H), live blur, boot/GDM themes, soun
   power-profile hold in Dev/Play (`powerprofilesctl` shows it), Present's stay-awake, the HUD over a
   real full-screen video, a failing `verify-*` in a new terminal reaching the island; the HUD's shell
   CPU against idle (budget: within 0.5%); "Mario, meeting mode" once the hub restarts with the new phrases.
+- 🔬 Live (after the same restart): the dock, island card, Control Center and palette on this
+  desktop's wallpaper; a wallpaper change reaching all four; the dock's magnification still smooth.
 
 ## Immediate next work
 
