@@ -173,6 +173,10 @@ clock in the middle of the top bar and the Shelf opens under it: put the file
 down there and drag it out where it is needed (Super+Ctrl+S opens it; Files ▸
 Put on Shelf too). `docs/SHELF.md`.
 
+Super+I opens Glance under the clock: the next meeting, what is playing, the
+weather, the AI plan limits, this computer's load and how the Agent Office and
+the phone are doing, in one look. Escape or Super+I again closes it.
+
 ## Verification
 
 Everything that needs no physical machine, in one run:

@@ -45,6 +45,7 @@ for name in [
     "adaptive-air",
     "adaptive-home",
     "adaptive-shelf",
+    "adaptive-glance",
 ]:
     key = f"{base}/{name}/"
     if key not in values:
@@ -92,6 +93,8 @@ set_binding "adaptive-air" "Air (hand gestures)" "${REPO}/scripts/adaptive-air.s
 set_binding "adaptive-mario" "Mario" "${REPO}/apps/mario-home/host.py --panel" "<Super>j"
 # Home: your day, mail and calendar over whatever you are doing; the same key sends it away.
 set_binding "adaptive-home" "Home" "${REPO}/scripts/adaptive-home.sh" "<Super>h"
+# Glance: the day's cards under the island (shell/adaptive-shell@local/glance.js); again closes it.
+set_binding "adaptive-glance" "Glance" "gdbus call --session -d org.gnome.Shell -o /org/adaptive/Shell -m org.adaptive.Shell.Run glance" "<Super>i"
 # The Shelf: what was put down under the island (apps/adaptive-shelf); again hides it.
 set_binding "adaptive-shelf" "Shelf" "gdbus call --session -d org.adaptive.Shelf -o /org/adaptive/Shelf -m org.adaptive.Shelf.Toggle" "<Super><Control>s"
 
@@ -217,6 +220,7 @@ Installed Adaptive Desktop shortcuts:
   Super+/            Keyboard shortcuts (this list, searchable)
   Super+Shift+S      Annotate a screenshot
   Super+Ctrl+S       Shelf: what you put down under the island
+  Super+I            Glance: the day's cards under the island
   Super+Shift+T      Select and copy text from screen
   Super+J            Mario (again or Esc closes it)
   Super+G            Air: hand-gesture control on / off

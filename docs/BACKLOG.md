@@ -1586,6 +1586,17 @@ on the desktop (Home stays a layer on Super+H), live blur, boot/GDM themes, soun
   Play on the TV, Zip into Downloads. Checks: `verify-shelf.py` (rules; the real Shelf on Xvfb with a
   real XDND drag in and out between apps), `verify-shelf-nested.sh` (the shell half). Installed here;
   shown live through D-Bus (centred under the top bar, Hide hides it).
+- ✅ Glance (Super+I; `glance.js`, cards in `glanceModel.js`, hub reader `tools/glance_info.py`): one
+  panel under the island with Next up (the next meeting, when and where, soon at 10 minutes), Now
+  playing (the island's media, with the player buttons), Weather, AI limits (the island's quota rows;
+  a provider without figures says why), This computer (CPU, GPU, memory, disk; opens the system panel)
+  and Agent Office with the phone line; footer Shelf (with its count), Home, Agent Office. The day comes
+  from Mario's hub (`/api/state`), read every 20 s only while open; with the hub down every card says
+  so. Escape, a click outside or Super+I again closes it; it fits monitors narrower than its 880 px.
+  Checks: `verify-glance.js` (cards), `verify-glance.py` (hub reading; full run: the helper against a
+  stand-in hub and none), `verify-glance-nested.sh` (a real shell: opens with a stand-in hub, under
+  the island, fits 800 px, equal columns, Escape, click outside, toggle, system panel, hub gone).
+  Super+I installed here.
 
 ### Still to do
 
@@ -1593,6 +1604,8 @@ on the desktop (Home stays a layer on Super+H), live blur, boot/GDM themes, soun
 - 🔬 Live: Alt+Space on this desktop, previews of real files, Ctrl+Y into Quick Look, Alt+Enter into Files.
 - 🔬 Live (after a shell restart, which loads `shelfDrop.js`): drag a file from Files to the island,
   drop it on the Shelf, drag it into another app; Super+Ctrl+S; Files ▸ Put on Shelf.
+- 🔬 Live (after the same restart): Super+I on this desktop with the real hub, a real meeting coming
+  up, music playing; the cards' clicks into Home and the Agent Office.
 
 ## Immediate next work
 
