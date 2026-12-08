@@ -26,11 +26,13 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
-from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import providers as P  # noqa: E402
 import modes as M  # noqa: E402
+import preview as V  # noqa: E402
 
 APP_ID = "com.karthi.AdaptiveCommand"
 HERE = Path(__file__).resolve().parent
@@ -47,6 +49,20 @@ APP_RESULTS = 6
 PHONE_APP_RESULTS = 4
 PHONE_INSTALLED = Path.home() / ".local/share/applications/adaptive-phone.desktop"
 MAX_ROWS = 24
+
+# The window: results on the left, the selected result's preview on the right.
+# Both columns are fixed, so moving through the list never resizes the window.
+PALETTE_WIDTH = 1000
+RESULTS_WIDTH = 450
+BODY_HEIGHT = 440
+# The pane follows the selection after a short pause, so holding an arrow key
+# does not read every file it passes.
+PREVIEW_DELAY_MS = 110
+PREVIEW_IMAGE = (480, 300)
+
+PREVIEWER = ("org.gnome.NautilusPreviewer", "/org/gnome/NautilusPreviewer", "org.gnome.NautilusPreviewer2")
+SHELF = ("org.adaptive.Shelf", "/org/adaptive/Shelf", "org.adaptive.Shelf")
+FILE_MANAGER = ("org.freedesktop.FileManager1", "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1")
 
 # Category weights. A launcher is judged on short queries, where "set" means
 # Settings and "fire" means the browser - a filename that merely starts with
@@ -123,6 +139,11 @@ class Result:
     # Said in place of the subtitle on the first Enter; only a second Enter
     # on the same row runs it. For what cannot be taken back.
     confirm: str = ""
+    # The file or folder the row stands for, when it stands for one: the preview
+    # pane shows it, and Ctrl+Y, Ctrl+Shift+S and Alt+Enter act on it. line is
+    # the line an "In Files" hit is on.
+    path: str = ""
+    line: int = 0
 
 
 @dataclass
@@ -172,7 +193,7 @@ class Palette(Gtk.ApplicationWindow):
 
         self.set_decorated(False)
         self.set_resizable(False)
-        self.set_default_size(720, -1)
+        self.set_default_size(PALETTE_WIDTH, -1)
         self.add_css_class("adaptive-command")
 
         self.results = []
@@ -185,6 +206,11 @@ class Palette(Gtk.ApplicationWindow):
         self._apps = []
         self._was_active = False
         self._opened_at = time.monotonic()
+        self._preview_timer = 0
+        self._preview_serial = 0
+        self._previewed = None      # (path, line) the pane shows now
+        self._preview_cache = {}    # (path, line) -> describe() result, this session
+        self._shelf = self._bus_has(SHELF[0])
 
         self._load_css()
         self._build()
@@ -192,6 +218,7 @@ class Palette(Gtk.ApplicationWindow):
         self._refresh()
 
         self.connect("notify::is-active", self._on_active_changed)
+        self.connect("close-request", self._on_close_request)
         self.connect("map", lambda *_: GLib.idle_add(self._centre))
 
     def _centre(self):
@@ -216,7 +243,7 @@ class Palette(Gtk.ApplicationWindow):
             return GLib.SOURCE_REMOVE
 
         area = monitor.get_geometry()
-        width = self.get_width() or 720
+        width = self.get_width() or PALETTE_WIDTH
         height = self.get_height() or 460
 
         x = area.x + max(0, (area.width - width) // 2)
@@ -279,26 +306,57 @@ class Palette(Gtk.ApplicationWindow):
         divider.add_css_class("rule")
         root.append(divider)
 
+        body = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        root.append(body)
+
         # --- results -------------------------------------------------------
+        # EXTERNAL, not NEVER: the column keeps its width and long names are
+        # cut, where NEVER would let one long file name widen the window.
         self.scroll = Gtk.ScrolledWindow()
-        self.scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        self.scroll.set_propagate_natural_height(True)
-        self.scroll.set_max_content_height(420)
+        self.scroll.set_policy(Gtk.PolicyType.EXTERNAL, Gtk.PolicyType.AUTOMATIC)
+        self.scroll.set_size_request(RESULTS_WIDTH, BODY_HEIGHT)
         self.scroll.add_css_class("results-scroll")
 
         self.results_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.results_box.add_css_class("results")
         self.scroll.set_child(self.results_box)
-        root.append(self.scroll)
+        body.append(self.scroll)
+
+        split = Gtk.Separator(orientation=Gtk.Orientation.VERTICAL)
+        split.add_css_class("rule")
+        body.append(split)
+
+        # --- preview -------------------------------------------------------
+        self.preview_scroll = Gtk.ScrolledWindow()
+        self.preview_scroll.set_policy(Gtk.PolicyType.EXTERNAL, Gtk.PolicyType.AUTOMATIC)
+        self.preview_scroll.set_size_request(PALETTE_WIDTH - RESULTS_WIDTH - 1, BODY_HEIGHT)
+        self.preview_scroll.set_hexpand(True)
+        self.preview_scroll.add_css_class("preview-scroll")
+        self.preview_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        self.preview_box.add_css_class("preview")
+        self.preview_scroll.set_child(self.preview_box)
+        body.append(self.preview_scroll)
 
         # --- footer --------------------------------------------------------
-        footer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        footer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)
         footer.add_css_class("footer")
 
         for label in ("↑↓ navigate", "↵ open", "Esc close"):
             hint = Gtk.Label(label=label)
             hint.add_css_class("hint")
             footer.append(hint)
+
+        # Said only while the selected row is a file or folder.
+        self.file_hints = []
+        for label, shown in (("Ctrl+Y Quick Look", True), ("Ctrl+Shift+S Shelf", self._shelf),
+                             ("Alt+↵ show in Files", True)):
+            if not shown:
+                continue
+            hint = Gtk.Label(label=label)
+            hint.add_css_class("hint")
+            hint.add_css_class("file-hint")
+            footer.append(hint)
+            self.file_hints.append(hint)
 
         spacer = Gtk.Box()
         spacer.set_hexpand(True)
@@ -328,6 +386,23 @@ class Palette(Gtk.ApplicationWindow):
         if keyval == Gdk.KEY_Escape:
             self.close()
             return True
+
+        # The file keys act only on a row that is a file or folder; otherwise
+        # the key goes on to the field as usual.
+        chosen = self._chosen()
+        control = bool(state & Gdk.ModifierType.CONTROL_MASK)
+        shift = bool(state & Gdk.ModifierType.SHIFT_MASK)
+        alt = bool(state & Gdk.ModifierType.ALT_MASK)
+        if chosen is not None and chosen.path:
+            if control and not shift and keyval in (Gdk.KEY_y, Gdk.KEY_Y):
+                self._quick_look(chosen)
+                return True
+            if control and shift and keyval in (Gdk.KEY_s, Gdk.KEY_S) and self._shelf:
+                self._put_on_shelf(chosen)
+                return True
+            if alt and not control and keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter, Gdk.KEY_ISO_Enter):
+                self._show_in_files(chosen)
+                return True
 
         if keyval in (Gdk.KEY_p, Gdk.KEY_P) and state & Gdk.ModifierType.CONTROL_MASK:
             self._alt_selected()
@@ -362,6 +437,14 @@ class Palette(Gtk.ApplicationWindow):
         self._refresh()
         self.selected = min(keep, max(0, len(self.results) - 1))
         self._paint_selection()
+
+    def _on_close_request(self, *_):
+        # A preview still waiting to be read has nobody to show it to.
+        if self._preview_timer:
+            GLib.source_remove(self._preview_timer)
+            self._preview_timer = 0
+        self._preview_serial += 1
+        return False
 
     def _on_active_changed(self, *_):
         # Spotlight behaviour: clicking away dismisses the palette. Only once it
@@ -560,6 +643,7 @@ class Palette(Gtk.ApplicationWindow):
                         icon="folder-symbolic" if is_dir else "text-x-generic-symbolic",
                         badge="Folder" if is_dir else "File",
                         action=lambda p=entry: self._open_path(p),
+                        path=str(entry),
                         # Live hits are current by definition, so they edge out
                         # equally-good matches from the stale index.
                         score=int(score * FILE_SCALE) + 10 - min(depth, 6),
@@ -625,6 +709,7 @@ class Palette(Gtk.ApplicationWindow):
                     badge="Folder" if is_dir else "File",
                     action=lambda p=path: self._open_path(p),
                     score=score,
+                    path=str(path),
                 )
             )
 
@@ -815,10 +900,12 @@ class Palette(Gtk.ApplicationWindow):
 
     def _as_result(self, data):
         spec = data.get("action")
+        opens = bool(spec) and spec[0] == "open"
         return Result(
             title=data["title"], subtitle=data["subtitle"], group=data["group"],
             icon=data["icon"], badge=data["badge"], score=data["score"],
-            action=(lambda a=spec: self._perform(a)) if spec else None)
+            action=(lambda a=spec: self._perform(a)) if spec else None,
+            path=str(spec[1]) if opens else "", line=int(spec[2] or 0) if opens and len(spec) > 2 else 0)
 
     def _provide_modes(self, query):
         mode, rest = M.mode_of(query.raw)
@@ -1089,6 +1176,7 @@ class Palette(Gtk.ApplicationWindow):
                     badge="Project",
                     action=lambda target=pid: self._run(["./scripts/project-cli.py", "switch", target]),
                     score=score + WEIGHT_PROJECT,
+                    path=where,
                 )
             )
 
@@ -1274,6 +1362,9 @@ class Palette(Gtk.ApplicationWindow):
             self.results_box.append(empty)
             self.count_label.set_text("")
             self.alt_label.set_text("")
+            for hint in self.file_hints:
+                hint.set_visible(False)
+            self._queue_preview()
             return
 
         accents = dict(GROUPS)
@@ -1359,8 +1450,254 @@ class Palette(Gtk.ApplicationWindow):
         if selected_row is not None:
             self._scroll_into_view(selected_row)
 
-        chosen = self.results[self.selected] if self.selected < len(self.results) else None
+        chosen = self._chosen()
         self.alt_label.set_text(chosen.alt_hint if chosen else "")
+        for hint in self.file_hints:
+            hint.set_visible(bool(chosen and chosen.path))
+        self._queue_preview()
+
+    def _chosen(self):
+        if 0 <= self.selected < len(self.results):
+            return self.results[self.selected]
+        return None
+
+    # --------------------------------------------------------------- preview
+
+    def _queue_preview(self):
+        if self._preview_timer:
+            GLib.source_remove(self._preview_timer)
+        self._preview_timer = GLib.timeout_add(PREVIEW_DELAY_MS, self._on_preview_timer)
+
+    def _on_preview_timer(self):
+        self._preview_timer = 0
+        self._update_preview()
+        return GLib.SOURCE_REMOVE
+
+    def _update_preview(self):
+        chosen = self._chosen()
+        self._preview_serial += 1
+        serial = self._preview_serial
+        if chosen is None or not chosen.path:
+            self._previewed = None
+            self._preview_card(chosen)
+            return
+        key = (chosen.path, chosen.line)
+        if key == self._previewed:
+            return
+        cached = self._preview_cache.get(key)
+        if cached is not None:
+            self._previewed = key
+            self._preview_file(*cached)
+            return
+
+        def work():
+            try:
+                facts = V.describe(chosen.path, chosen.line)
+            except Exception as error:  # noqa: BLE001 - a preview never breaks the palette
+                facts = {"name": Path(chosen.path).name, "where": "", "kind": "other",
+                         "facts": f"Cannot preview: {error}", "lines": [], "mark": 0,
+                         "entries": [], "total": 0, "image": None}
+            pixbuf = None
+            if facts.get("image"):
+                try:
+                    # at_scale fits the box both ways: a small picture would
+                    # be scaled up, so it is loaded as it is instead.
+                    _format, width, height = GdkPixbuf.Pixbuf.get_file_info(facts["image"])
+                    if width <= PREVIEW_IMAGE[0] and height <= PREVIEW_IMAGE[1]:
+                        pixbuf = GdkPixbuf.Pixbuf.new_from_file(facts["image"])
+                    else:
+                        pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(facts["image"], *PREVIEW_IMAGE, True)
+                except GLib.Error:
+                    pixbuf = None
+            GLib.idle_add(self._preview_ready, serial, key, facts, pixbuf)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _preview_ready(self, serial, key, facts, pixbuf):
+        if len(self._preview_cache) > 32:
+            self._preview_cache.clear()
+        self._preview_cache[key] = (facts, pixbuf)
+        if serial == self._preview_serial:
+            self._previewed = key
+            self._preview_file(facts, pixbuf)
+        return GLib.SOURCE_REMOVE
+
+    def _clear_preview(self):
+        child = self.preview_box.get_first_child()
+        while child is not None:
+            nxt = child.get_next_sibling()
+            self.preview_box.remove(child)
+            child = nxt
+        self.preview_scroll.get_vadjustment().set_value(0)
+
+    def _preview_label(self, text, css, ellipsize=Pango.EllipsizeMode.END, wrap=False):
+        label = Gtk.Label(label=text, xalign=0)
+        label.add_css_class(css)
+        if wrap:
+            label.set_wrap(True)
+            label.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        else:
+            label.set_ellipsize(ellipsize)
+        return label
+
+    def _preview_head(self, icon, title, lines):
+        head = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        head.add_css_class("preview-head")
+        icon.set_pixel_size(36)
+        icon.add_css_class("preview-icon")
+        icon.set_valign(Gtk.Align.START)
+        head.append(icon)
+        text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        text.set_hexpand(True)
+        text.append(self._preview_label(title, "preview-title"))
+        for line in lines:
+            if line:
+                text.append(self._preview_label(line, "preview-facts", Pango.EllipsizeMode.MIDDLE))
+        head.append(text)
+        return head
+
+    def _preview_card(self, result):
+        """A row that is not a file: what it is, said large."""
+        self._clear_preview()
+        if result is None:
+            return
+        if result.gicon is not None:
+            icon = Gtk.Image.new_from_gicon(result.gicon)
+        else:
+            icon = Gtk.Image.new_from_icon_name(result.icon)
+        self.preview_box.append(self._preview_head(icon, result.title, [result.group]))
+        if result.subtitle:
+            self.preview_box.append(self._preview_label(result.subtitle, "preview-note", wrap=True))
+        if result.badge:
+            badge = Gtk.Label(label=result.badge)
+            badge.add_css_class("badge")
+            badge.set_halign(Gtk.Align.START)
+            self.preview_box.append(badge)
+
+    def _preview_file(self, facts, pixbuf):
+        self._clear_preview()
+        icon_name = {"folder": "folder-symbolic", "image": "image-x-generic-symbolic",
+                     "pdf": "x-office-document-symbolic", "video": "video-x-generic-symbolic",
+                     "audio": "audio-x-generic-symbolic", "archive": "package-x-generic-symbolic",
+                     "missing": "dialog-question-symbolic"}.get(facts["kind"], "text-x-generic-symbolic")
+        icon = Gtk.Image.new_from_icon_name(icon_name)
+        self.preview_box.append(self._preview_head(icon, facts["name"], [facts["where"], facts["facts"]]))
+
+        if pixbuf is not None:
+            # At its own size (already scaled down to fit): a small picture is
+            # never blown up, which would only blur it.
+            picture = Gtk.Picture.new_for_paintable(Gdk.Texture.new_for_pixbuf(pixbuf))
+            picture.set_can_shrink(False)
+            picture.set_size_request(pixbuf.get_width(), pixbuf.get_height())
+            picture.add_css_class("preview-picture")
+            frame = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+            frame.append(picture)
+            frame.append(Gtk.Box(hexpand=True))
+            self.preview_box.append(frame)
+        elif facts["lines"]:
+            code = Gtk.Grid(column_spacing=12)
+            code.add_css_class("preview-code")
+            for row, (number, text) in enumerate(facts["lines"]):
+                gutter = Gtk.Label(label=str(number), xalign=1)
+                gutter.add_css_class("preview-gutter")
+                body = Gtk.Label(label=text or " ", xalign=0)
+                body.add_css_class("preview-line")
+                body.set_ellipsize(Pango.EllipsizeMode.END)
+                body.set_hexpand(True)
+                if number == facts["mark"]:
+                    gutter.add_css_class("mark")
+                    body.add_css_class("mark")
+                code.attach(gutter, 0, row, 1, 1)
+                code.attach(body, 1, row, 1, 1)
+            self.preview_box.append(code)
+        elif facts["entries"]:
+            listing = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            listing.add_css_class("preview-list")
+            for name, is_dir in facts["entries"]:
+                line = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+                glyph = Gtk.Image.new_from_icon_name("folder-symbolic" if is_dir else "text-x-generic-symbolic")
+                glyph.add_css_class("preview-glyph")
+                line.append(glyph)
+                line.append(self._preview_label(name, "preview-entry", Pango.EllipsizeMode.MIDDLE))
+                listing.append(line)
+            shown = len(facts["entries"])
+            total = facts["total"]
+            if total is None:
+                listing.append(self._preview_label("and more", "preview-facts"))
+            elif total > shown:
+                listing.append(self._preview_label(f"and {total - shown} more", "preview-facts"))
+            self.preview_box.append(listing)
+
+    # ------------------------------------------------------------- file keys
+
+    def _bus_has(self, name):
+        """True when name is running or can be started on the session bus."""
+        try:
+            bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+            for method in ("NameHasOwner", "ListActivatableNames"):
+                reply = bus.call_sync(
+                    "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", method,
+                    GLib.Variant("(s)", (name,)) if method == "NameHasOwner" else None,
+                    None, Gio.DBusCallFlags.NONE, 1000, None).unpack()[0]
+                if reply is True or (isinstance(reply, list) and name in reply):
+                    return True
+        except GLib.Error:
+            pass
+        return False
+
+    def _call_then_close(self, target, method, parameters, failed):
+        """Close the palette and make one D-Bus call, the app staying up until it
+        is answered. failed is said in a notification when the call fails."""
+        app = self.get_application()
+        app.hold()
+        self.close()
+
+        def done(bus, result):
+            try:
+                bus.call_finish(result)
+            except GLib.Error as error:
+                print(f"adaptive-command: {method} failed: {error.message}")
+                self._notify(failed)
+            app.release()
+
+        try:
+            bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        except GLib.Error:
+            app.release()
+            return
+        bus.call(target[0], target[1], target[2], method, parameters, None,
+                 Gio.DBusCallFlags.NONE, 15000, None, done)
+
+    def _quick_look(self, result):
+        """Ctrl+Y: the file in Quick Look. Space stays a character in the field."""
+        uri = Path(result.path).as_uri()
+        self._call_then_close(PREVIEWER, "ShowFile", GLib.Variant("(ssb)", (uri, "", False)),
+                              "Quick Look did not open. Install it with ./install.sh --only quicklook")
+
+    def _show_in_files(self, result):
+        """Alt+Enter: Files opens the folder it is in, with it selected."""
+        uri = Path(result.path).as_uri()
+        self._call_then_close(FILE_MANAGER, "ShowItems", GLib.Variant("(ass)", ([uri], "")),
+                              "Files did not answer")
+
+    def _put_on_shelf(self, result):
+        """Ctrl+Shift+S: onto the Shelf, keeping the palette open for the next one."""
+        uri = Path(result.path).as_uri()
+        name = result.title
+
+        def done(bus, reply):
+            try:
+                bus.call_finish(reply)
+                self.alt_label.set_text(f"“{name}” is on the Shelf")
+            except GLib.Error as error:
+                self.alt_label.set_text(f"The Shelf did not take it: {error.message}")
+
+        try:
+            bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        except GLib.Error:
+            return
+        bus.call(SHELF[0], SHELF[1], SHELF[2], "AddUris", GLib.Variant("(as)", ([uri],)), None,
+                 Gio.DBusCallFlags.NONE, 5000, None, done)
 
     def _scroll_into_view(self, row):
         adjustment = self.scroll.get_vadjustment()

@@ -407,6 +407,56 @@ def palette_modes():
     check(R.summarize(1, "") == (False, "Exited with status 1"), "run-notify: a silent failure still says so")
 
 
+def palette_preview():
+    """The palette's preview pane: what it reads, and how little."""
+    M = load(REPO / "apps/adaptive-command/modes.py", "palette_modes_rg")
+    hits = M.parse_rg("./src/a.py\x0012:x = 1\nb.txt\x003:y\n", "/w/p")
+    check([h[0] for h in hits] == ["/w/p/src/a.py", "/w/p/b.txt"],
+          "preview: an In Files hit's path is the file's own, without ./")
+    V = load(REPO / "apps/adaptive-command/preview.py", "palette_preview")
+    text = "".join(f"l{n}\n" for n in range(1, 101))
+    window = V.text_window(text)
+    check(window[0] == (1, "l1") and len(window) == V.TEXT_LINES, "preview: a file opens at its first lines")
+    window = V.text_window(text, 50)
+    check(window[0][0] == 50 - V.CONTEXT_ABOVE and (50, "l50") in window, "preview: a hit has lines above it")
+    window = V.text_window(text, 99)
+    check(window[-1] == (100, "l100") and len(window) == V.TEXT_LINES,
+          "preview: a hit near the end still fills the pane")
+    check(V.text_window("a\tb\n" + "x" * 500)[1][1].endswith("…")
+          and V.text_window("a\tb\n")[0][1] == "a    b", "preview: tabs widen, long lines are cut")
+    check(V.text_window("") == [], "preview: an empty file has no lines")
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        big = root / "big.log"
+        big.write_bytes(b"line\n" * 100000)
+        check(len(V.read_head(big)) <= V.READ_LIMIT, "preview: reads at most READ_LIMIT of a big file")
+        facts = V.describe(big)
+        check(facts["kind"] == "text" and facts["lines"][0] == (1, "line"), "preview: a log is text")
+        facts = V.describe(root / "gone.txt")
+        check(facts["kind"] == "missing" and facts["facts"] == "No longer there", "preview: a vanished file says so")
+        folder = root / "f"
+        folder.mkdir()
+        for n in range(30):
+            (folder / f"e{n:02d}").write_text("")
+        (folder / ".hidden").write_text("")
+        facts = V.describe(folder)
+        check(facts["total"] == 30 and len(facts["entries"]) == V.LIST_ENTRIES and facts["facts"].startswith("30 items"),
+              "preview: a folder's count leaves hidden entries out")
+        import tarfile
+        archive = root / "a.tar"
+        with tarfile.open(archive, "w") as tar:
+            for n in range(20):
+                member = root / f"m{n}"
+                member.write_text("x")
+                tar.add(member, arcname=f"m{n}")
+        entries, total = V.archive_head(archive)
+        check(len(entries) == V.LIST_ENTRIES and total is None, "preview: a tar is read only as far as the pane needs")
+        binary = root / "blob.bin"
+        binary.write_bytes(bytes(range(256)) * 4)
+        facts = V.describe(binary)
+        check(facts["kind"] == "other" and facts["lines"] == [], "preview: a binary file shows no text")
+
+
 def annotate_shapes():
     S = load(REPO / "apps/adaptive-annotate/shapes.py", "annotate_shapes")
     shape = S.new_shape("rect", S.COLORS["red"], (10, 10))
@@ -578,6 +628,7 @@ def main():
     phone_helper()
     project_extras()
     palette_modes()
+    palette_preview()
     annotate_shapes()
     power_auto()
     settings_backup()

@@ -276,7 +276,9 @@ def parse_rg(output, root):
         path, nul, rest = record.partition("\0")
         number, colon, text = rest.partition(":")
         if nul and colon and number.isdigit():
-            full = path if os.path.isabs(path) else os.path.join(str(root), path)
+            # rg names files under "." as "./name"; normalised, the path is
+            # the file's own and matches what file search gives for it.
+            full = os.path.normpath(path if os.path.isabs(path) else os.path.join(str(root), path))
             hits.append((full, int(number), text.strip()))
     return hits
 

@@ -6,14 +6,22 @@ opens the palette itself - the GTK window in apps/adaptive-command/main.py -
 types queries into it and reads the rows back, so the wiring between the two
 is checked as well: ranking, the worker thread, modes, and Enter.
 
+It also checks the preview pane beside the results (a file's first lines, the
+line an "In Files" hit is on, a folder's entries, a picture, a card for a row that
+is not a file), that the window keeps its width whatever is selected, and the
+file keys: Ctrl+Y asks Quick Look, Alt+Enter asks Files, Ctrl+Shift+S asks the
+Shelf - each answered here by a stand-in service on the sandbox bus that writes
+down what it was asked.
+
 It runs on a virtual display with its own session bus and HOME, with the
 Project Context Service started against that HOME, so it never sees or
 changes your registry, snippets or notes.
 
-    scripts/verify-palette.py
+    scripts/verify-palette.py [--shots DIR]
 """
 
 import json
+import os
 import subprocess
 import sys
 import time
@@ -24,8 +32,37 @@ sys.path.insert(0, str(REPO / "scripts"))
 import sandbox_display  # noqa: E402
 
 
+# Answers Quick Look's, Files' and the Shelf's methods and writes each call down.
+STAND_INS = r"""
+import json, sys
+from gi.repository import Gio, GLib
+log = open(sys.argv[1], "a", buffering=1)
+SERVICES = {
+    "org.gnome.NautilusPreviewer": ("/org/gnome/NautilusPreviewer",
+        '<node><interface name="org.gnome.NautilusPreviewer2"><method name="ShowFile">'
+        '<arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="b" direction="in"/>'
+        '</method></interface></node>'),
+    "org.freedesktop.FileManager1": ("/org/freedesktop/FileManager1",
+        '<node><interface name="org.freedesktop.FileManager1"><method name="ShowItems">'
+        '<arg type="as" direction="in"/><arg type="s" direction="in"/></method></interface></node>'),
+    "org.adaptive.Shelf": ("/org/adaptive/Shelf",
+        '<node><interface name="org.adaptive.Shelf"><method name="AddUris">'
+        '<arg type="as" direction="in"/></method></interface></node>'),
+}
+bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+def answer(_c, _s, _p, _i, method, params, invocation):
+    log.write(json.dumps([method, params.unpack()]) + "\n")
+    invocation.return_value(None)
+for name, (path, xml) in SERVICES.items():
+    bus.register_object(path, Gio.DBusNodeInfo.new_for_xml(xml).interfaces[0], answer, None, None)
+    Gio.bus_own_name_on_connection(bus, name, Gio.BusNameOwnerFlags.NONE, None, None)
+GLib.MainLoop().run()
+"""
+
+
 def inner(sandbox, check):
     home = Path.home()
+    shots = Path(os.environ["PALETTE_SHOTS"]) if os.environ.get("PALETTE_SHOTS") else None
 
     # A project with a repository, a branch, a file to search and an inbox.
     project = home / "code" / "alpha"
@@ -33,10 +70,41 @@ def inner(sandbox, check):
     git = ["git", "-C", str(project), "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
     subprocess.run(["git", "-C", str(project), "init", "-q", "-b", "main"], check=True)
     (project / "notes.txt").write_text("the quick brown palette-needle jumps\n")
+    # A hit deep in a long file, for the preview pane's context.
+    deep = project / "deep.txt"
+    deep.write_text("".join(f"filler {n}\n" if n != 30 else "the palette-deepneedle is here\n"
+                            for n in range(1, 121)))
     subprocess.run(git + ["add", "."], check=True)
     subprocess.run(git + ["commit", "-q", "-m", "first"], check=True)
     subprocess.run(git + ["branch", "feature/login"], check=True)
     (project / "dirty.txt").write_text("x")
+
+    # What the preview pane is shown: code with a very long line and a very long
+    # name (neither may widen the window), a hit deep in a file, a folder, a picture.
+    sample = home / "code" / "palette-preview-sample-with-a-name-long-enough-to-overflow-any-column-it-is-put-in.py"
+    sample.write_text("".join(f"value_{n} = {n}  # line {n}\n" for n in range(1, 61))
+                      + "wide = '" + "x" * 400 + "'\n")
+    shelf_dir = home / "palette-preview-folder"
+    shelf_dir.mkdir()
+    for n in range(20):
+        (shelf_dir / f"entry-{n:02d}.txt").write_text("x")
+    (shelf_dir / "zz-subfolder").mkdir()
+    import gi
+    gi.require_version("GdkPixbuf", "2.0")
+    from gi.repository import GdkPixbuf as Pixbuf
+    picture = home / "palette-preview-picture.png"
+    big = Pixbuf.Pixbuf.new(Pixbuf.Colorspace.RGB, False, 8, 1600, 1000)
+    big.fill(0x3478f6ff)
+    big.savev(str(picture), "png", [], [])
+    small = home / "palette-preview-small.png"
+    little = Pixbuf.Pixbuf.new(Pixbuf.Colorspace.RGB, False, 8, 64, 48)
+    little.fill(0x2fb37dff)
+    little.savev(str(small), "png", [], [])
+
+    calls = sandbox / "stand-in-calls.jsonl"
+    calls.write_text("")
+    stand_ins = subprocess.Popen([sys.executable, "-c", STAND_INS, str(calls)],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     service = subprocess.Popen([sys.executable, str(REPO / "services/project-context/main.py")],
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -215,6 +283,177 @@ def inner(sandbox, check):
             time.sleep(0.1)
         check(marker.exists(), "Enter on your own command runs it")
 
+        preview_checks()
+
+    # ------------------------------------------------------------- preview
+
+    def pump(ms):
+        loop = GLib.MainLoop()
+        GLib.timeout_add(ms, loop.quit)
+        loop.run()
+
+    def select(predicate):
+        window = state["window"]
+        for index, result in enumerate(window.results):
+            if predicate(result):
+                window.selected = index
+                window._paint_selection()
+                pump(900)   # the pane's pause, the worker, the drawing
+                return result
+        return None
+
+    def pane_labels(css=None):
+        """Every label in the preview pane, in order, optionally only those with a class."""
+        found = []
+
+        def walk(widget):
+            child = widget.get_first_child()
+            while child is not None:
+                if isinstance(child, palette.Gtk.Label) and (css is None or child.has_css_class(css)):
+                    found.append(child)
+                walk(child)
+                child = child.get_next_sibling()
+
+        walk(state["window"].preview_box)
+        return found
+
+    def pane_has(kind):
+        stack = [state["window"].preview_box]
+        while stack:
+            widget = stack.pop()
+            if isinstance(widget, kind):
+                return widget
+            child = widget.get_first_child()
+            while child is not None:
+                stack.append(child)
+                child = child.get_next_sibling()
+        return None
+
+    def width_ok(what):
+        window = state["window"]
+        base = state["width"]
+        check(window.get_width() == base and abs(base - palette.PALETTE_WIDTH) <= 4,
+              f"the window keeps its width with {what} selected ({window.get_width()} px, {base} px with a card)")
+
+    def shoot(name):
+        if shots is None:
+            return
+        xid = state["window"].get_surface().get_xid()
+        shots.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["import", "-window", str(xid), str(shots / f"palette-{name}.png")],
+                       capture_output=True, timeout=20)
+
+    def hints_shown():
+        return [h.get_label() for h in state["window"].file_hints if h.get_visible()]
+
+    def key(keyval, state_mask=0):
+        return state["window"]._on_key(None, keyval, 0, palette.Gdk.ModifierType(state_mask))
+
+    def stand_in_calls():
+        return [json.loads(line) for line in calls.read_text().splitlines() if line.strip()]
+
+    def preview_checks():
+        Gdk = palette.Gdk
+        window = state["window"]
+        check(window._shelf, "the Shelf is seen on the bus, so its key is offered")
+
+        ask("12*(3+4)")
+        pump(500)
+        titles_now = [label.get_label() for label in pane_labels("preview-title")]
+        check(titles_now == ["= 84"], f"a row that is not a file gets a card ({titles_now})")
+        check(hints_shown() == [], "the file keys are not offered on a row that is not a file")
+        check(key(Gdk.KEY_y, Gdk.ModifierType.CONTROL_MASK) is False,
+              "Ctrl+Y on a row that is not a file goes on to the field")
+        state["width"] = window.get_width()
+        shoot("answer")
+
+        ask("palette-preview-sample", 1800)
+        chosen = select(lambda r: r.path == str(sample))
+        check(chosen is not None, "a file result carries its path")
+        title = [label.get_label() for label in pane_labels("preview-title")]
+        check(title == [sample.name], "the pane names the selected file")
+        numbers = [label.get_label() for label in pane_labels("preview-gutter")]
+        check(numbers[:1] == ["1"] and len(numbers) == 40, f"the pane shows its first 40 lines ({len(numbers)})")
+        facts = " ".join(label.get_label() for label in pane_labels("preview-facts"))
+        check("~/code" in facts and "edited" in facts, f"the pane says where and when ({facts})")
+        check(hints_shown() == ["Ctrl+Y Quick Look", "Ctrl+Shift+S Shelf", "Alt+↵ show in Files"],
+              f"the file keys are offered on a file ({hints_shown()})")
+        width_ok("a long-named file with a 400-character line")
+        shoot("code")
+
+        check(key(Gdk.KEY_space) is False, "Space still types into the field")
+
+        ask("/palette-deepneedle", 1800)
+        hit = select(lambda r: r.group == "In Files")
+        check(hit is not None and hit.path == str(deep) and hit.line == 30,
+              "an In Files hit carries its file and line")
+        marked = [label.get_label() for label in pane_labels("mark")]
+        check(marked[:1] == ["30"] and "palette-deepneedle" in "".join(marked),
+              f"the pane marks the line that was found ({marked[:2]})")
+        numbers = [label.get_label() for label in pane_labels("preview-gutter")]
+        check(numbers[:1] == ["24"], f"with a few lines above it for context (from {numbers[:1]})")
+        shoot("in-files")
+
+        ask("palette-preview-folder", 1800)
+        select(lambda r: r.path == str(shelf_dir))
+        entries = [label.get_label() for label in pane_labels("preview-entry")]
+        check(entries[:1] == ["zz-subfolder"] and len(entries) == 14,
+              f"a folder shows its first entries, folders first ({entries[:2]})")
+        more = [label.get_label() for label in pane_labels("preview-facts")]
+        check("and 7 more" in more, f"and how many more ({more[-1:]})")
+        width_ok("a folder")
+        shoot("folder")
+
+        ask("palette-preview-picture", 1800)
+        select(lambda r: r.path == str(picture))
+        shown = pane_has(palette.Gtk.Picture)
+        paintable = shown.get_paintable() if shown else None
+        check(paintable is not None and paintable.get_intrinsic_width() <= 480
+              and paintable.get_intrinsic_height() <= 300,
+              "a picture is shown, scaled down to the pane")
+        check(shown is not None and shown.get_width() == paintable.get_intrinsic_width(),
+              f"at its scaled size, not stretched to the pane ({shown.get_width() if shown else 0} px)")
+        width_ok("a 1600 px picture")
+        shoot("picture")
+
+        ask("palette-preview-small", 1800)
+        select(lambda r: r.path == str(small))
+        shown = pane_has(palette.Gtk.Picture)
+        check(shown is not None and shown.get_width() == 64 and shown.get_height() == 48,
+              f"a small picture keeps its own size ({shown.get_width() if shown else 0} px)")
+
+        # Holding an arrow: only where it stops is read.
+        ask("palette-preview", 1800)
+        before = window._preview_serial
+        for _ in range(6):
+            window._move(1)
+        pump(900)
+        check(window._preview_serial - before == 1, "moving quickly reads only the row it stops on")
+
+        # The file keys, answered by the stand-ins.
+        ask("palette-preview-sample", 1800)
+        select(lambda r: r.path == str(sample))
+        check(key(Gdk.KEY_S, Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK) is True,
+              "Ctrl+Shift+S is taken on a file")
+        pump(600)
+        check(["AddUris", [[sample.as_uri()]]] in stand_in_calls(), "Ctrl+Shift+S puts the file on the Shelf")
+        check(window.is_visible() and "on the Shelf" in window.alt_label.get_label(),
+              "and keeps the palette open, saying so")
+
+        check(key(Gdk.KEY_Return, Gdk.ModifierType.ALT_MASK) is True, "Alt+Enter is taken on a file")
+        pump(800)
+        check(["ShowItems", [[sample.as_uri()], ""]] in stand_in_calls(), "Alt+Enter shows the file in Files")
+        check(not window.is_visible(), "and closes the palette")
+
+        app.activate()
+        pump(600)
+        state["window"] = app.props.active_window
+        ask("palette-preview-sample", 1800)
+        select(lambda r: r.path == str(sample))
+        check(key(Gdk.KEY_y, Gdk.ModifierType.CONTROL_MASK) is True, "Ctrl+Y is taken on a file")
+        pump(800)
+        check(["ShowFile", [sample.as_uri(), "", False]] in stand_in_calls(), "Ctrl+Y opens it in Quick Look")
+
     def wait_for_window():
         state["window"] = app.props.active_window
         if state["window"] is None:
@@ -228,7 +467,10 @@ def inner(sandbox, check):
         app.run([])
     finally:
         service.terminate()
+        stand_ins.terminate()
 
 
 if __name__ == "__main__":
+    if "--shots" in sys.argv:
+        os.environ["PALETTE_SHOTS"] = str(Path(sys.argv[sys.argv.index("--shots") + 1]).resolve())
     sys.exit(sandbox_display.run(__file__, inner, "Palette window"))

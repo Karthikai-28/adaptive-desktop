@@ -192,3 +192,86 @@ scrollbar slider {
     border-radius: 6px;
     background-color: $text.tertiary/32;
 }
+
+/* --------------------------------------------------------------- preview */
+
+/* The selected result, large, beside the list. */
+.preview {
+    padding: 18px 20px 16px 20px;
+}
+
+.preview-scroll {
+    background-color: $surface.ground/45;
+}
+
+.preview-icon {
+    color: @ad_text;
+}
+
+.preview-title {
+    color: @ad_text;
+    font-family: "Space Grotesk", "Ubuntu", sans-serif;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.preview-facts {
+    color: @ad_muted;
+    font-size: 11px;
+}
+
+.preview-note {
+    color: @ad_muted;
+    font-size: 13px;
+}
+
+.preview-code {
+    padding: 10px 12px;
+    border: 1px solid $line.solid/45;
+    border-radius: 12px;
+    background-color: @ad_bg_deep;
+}
+
+.preview-gutter,
+.preview-line {
+    font-family: "Ubuntu Mono", "DejaVu Sans Mono", monospace;
+    font-size: 12px;
+}
+
+.preview-gutter {
+    color: $text.tertiary/60;
+}
+
+.preview-line {
+    color: @ad_text;
+}
+
+/* The line an "In Files" search found. */
+.preview-gutter.mark,
+.preview-line.mark {
+    color: @ad_accent;
+}
+
+.preview-line.mark {
+    background-color: $accent/12;
+}
+
+.preview-picture {
+    border-radius: 10px;
+}
+
+.preview-list {
+    padding: 8px 10px;
+    border: 1px solid $line.solid/45;
+    border-radius: 12px;
+    background-color: @ad_bg_deep;
+}
+
+.preview-glyph {
+    color: @ad_muted;
+}
+
+.preview-entry {
+    color: @ad_text;
+    font-size: 12px;
+}

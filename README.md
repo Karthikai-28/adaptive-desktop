@@ -139,8 +139,11 @@ recovery) installs into the app grid with:
 
 Day to day: Alt+Space opens the Command palette, which also calculates
 (`12*7`), converts (`5 km to mi`), finds emoji (`:rocket`), open windows and
-clipboard history (`clip`, Ctrl+P pins an entry). A word in front asks for one
-thing:
+clipboard history (`clip`, Ctrl+P pins an entry). Beside the results a pane
+previews the selected one: a file's first lines (around the line an `/text`
+search found), a folder's entries, a picture or a PDF's first page. On a file,
+Ctrl+Y opens it in Quick Look, Ctrl+Shift+S puts it on the Shelf and Alt+Enter
+shows it in Files. A word in front asks for one thing:
 
 | Type | For |
 | --- | --- |

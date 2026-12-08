@@ -1567,10 +1567,20 @@ on the desktop (Home stays a layer on Super+H), live blur, boot/GDM themes, soun
   exists). Checks: `verify-quicklook.py` (rules; every kind on its own Xvfb and bus; activation),
   `verify-quicklook-files.py` (the fork: Space, arrows, held Space, Escape).
 - ✅ Installed here; shown on the live desktop through D-Bus (a PDF, mapped, Visible true then false).
+- ✅ Palette previews (`apps/adaptive-command/preview.py`, `main.py`): the palette is two columns of
+  fixed width, results and a preview of the selected one: a file's first 40 lines, or the lines
+  around an In Files hit with the hit marked; a folder's or archive's first entries and how many more;
+  a picture or a PDF's first page at most 480×300 (never scaled up); a card for anything else. Read
+  on a worker after a 110 ms pause, so held arrows read only where they stop; at most 64 KB of a
+  file. On a file: Ctrl+Y Quick Look (Space still types), Ctrl+Shift+S the Shelf (offered only when
+  the Shelf is on the bus), Alt+Enter show in Files. In Files hits now carry their own path (rg's
+  `./` removed). Checks: `verify-palette.py` (pane contents, fixed width with long names and big
+  pictures, the three keys against stand-in services), `verify-feature-logic.py` (reading rules).
 
 ### Still to do
 
 - 🔬 Live: Space in the real Files on this desktop, arrows across a folder of mixed files, a long video.
+- 🔬 Live: Alt+Space on this desktop, previews of real files, Ctrl+Y into Quick Look, Alt+Enter into Files.
 
 ## Immediate next work
 
