@@ -194,7 +194,7 @@ stage_preflight() {
         die "No user session manager here. Run this from a terminal in your desktop (not through su or a bare SSH login)."
 
     # What apt fetches first; the archive's root listing can answer 403.
-    curl -fsS -o /dev/null --max-time 15 "http://archive.ubuntu.com/ubuntu/dists/${PLATFORM_CODENAME:-jammy}/Release" ||
+    curl -fsSI -o /dev/null --max-time 20 "http://archive.ubuntu.com/ubuntu/dists/${PLATFORM_CODENAME:-jammy}/Release" ||
         die "Cannot reach archive.ubuntu.com; connect to the internet first."
     note "network ok"
 
