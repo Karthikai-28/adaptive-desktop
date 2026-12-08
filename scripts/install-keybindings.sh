@@ -46,6 +46,12 @@ for name in [
     "adaptive-home",
     "adaptive-shelf",
     "adaptive-glance",
+    "adaptive-hud",
+    "adaptive-mode-deep-work",
+    "adaptive-mode-dev",
+    "adaptive-mode-meeting",
+    "adaptive-mode-present",
+    "adaptive-mode-play",
 ]:
     key = f"{base}/{name}/"
     if key not in values:
@@ -95,6 +101,14 @@ set_binding "adaptive-mario" "Mario" "${REPO}/apps/mario-home/host.py --panel" "
 set_binding "adaptive-home" "Home" "${REPO}/scripts/adaptive-home.sh" "<Super>h"
 # Glance: the day's cards under the island (shell/adaptive-shell@local/glance.js); again closes it.
 set_binding "adaptive-glance" "Glance" "gdbus call --session -d org.gnome.Shell -o /org/adaptive/Shell -m org.adaptive.Shell.Run glance" "<Super>i"
+# Modes (docs/MODES.md): the same key again ends the mode. The HUD: load, git, last check.
+SHELL_RUN="gdbus call --session -d org.gnome.Shell -o /org/adaptive/Shell -m org.adaptive.Shell.Run"
+set_binding "adaptive-mode-deep-work" "Mode: Deep Work" "$SHELL_RUN mode-deep-work" "<Super><Alt>1"
+set_binding "adaptive-mode-dev" "Mode: Dev" "$SHELL_RUN mode-dev" "<Super><Alt>2"
+set_binding "adaptive-mode-meeting" "Mode: Meeting" "$SHELL_RUN mode-meeting" "<Super><Alt>3"
+set_binding "adaptive-mode-present" "Mode: Present" "$SHELL_RUN mode-present" "<Super><Alt>4"
+set_binding "adaptive-mode-play" "Mode: Play" "$SHELL_RUN mode-play" "<Super><Alt>5"
+set_binding "adaptive-hud" "HUD" "$SHELL_RUN hud" "<Super><Alt>d"
 # The Shelf: what was put down under the island (apps/adaptive-shelf); again hides it.
 set_binding "adaptive-shelf" "Shelf" "gdbus call --session -d org.adaptive.Shelf -o /org/adaptive/Shelf -m org.adaptive.Shelf.Toggle" "<Super><Control>s"
 
@@ -221,6 +235,8 @@ Installed Adaptive Desktop shortcuts:
   Super+Shift+S      Annotate a screenshot
   Super+Ctrl+S       Shelf: what you put down under the island
   Super+I            Glance: the day's cards under the island
+  Super+Alt+1..5     Modes: Deep Work, Dev, Meeting, Present, Play (again ends it)
+  Super+Alt+D        HUD: load, git, last check, AI limit
   Super+Shift+T      Select and copy text from screen
   Super+J            Mario (again or Esc closes it)
   Super+G            Air: hand-gesture control on / off

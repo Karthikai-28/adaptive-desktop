@@ -177,6 +177,12 @@ Super+I opens Glance under the clock: the next meeting, what is playing, the
 weather, the AI plan limits, this computer's load and how the Agent Office and
 the phone are doing, in one look. Escape or Super+I again closes it.
 
+Super+Alt+1 to 5 switch on a mode - Deep Work, Dev, Meeting, Present, Play -
+which changes notifications, the power profile, the dock, the island and the
+HUD together and puts every one back when it ends (the same key again, or the
+Control Center's Modes row). Super+Alt+D shows the HUD: load, git, the last
+check you ran, the AI limit. `docs/MODES.md`.
+
 ## Verification
 
 Everything that needs no physical machine, in one run:

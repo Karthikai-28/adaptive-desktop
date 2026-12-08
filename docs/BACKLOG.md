@@ -1597,6 +1597,17 @@ on the desktop (Home stays a layer on Super+H), live blur, boot/GDM themes, soun
   stand-in hub and none), `verify-glance-nested.sh` (a real shell: opens with a stand-in hub, under
   the island, fits 800 px, equal columns, Escape, click outside, toggle, system panel, hub gone).
   Super+I installed here.
+- ✅ Modes and the HUD (`docs/MODES.md`): Deep Work, Dev, Meeting, Present, Play on Super+Alt+1-5,
+  the Control Center's Modes row, the palette's `mode`, Mario ("meeting mode", "end the mode") and
+  Adaptive Settings ▸ Modes. Levers: Do Not Disturb (saved and restored; a change by hand wins; a focus
+  session keeps it past the mode), power-profile hold, stay awake, dock down, island private, HUD,
+  parked project back. Timed modes end on time (Deep Work two minutes before the next meeting); the
+  island shows the mode with minutes left and an End button; a restart resumes or ends it. HUD
+  (Super+Alt+D): load, git, last check (terminal hook `terminal/last-check.zsh`), AI limit; no input,
+  hidden over full screen, polls only while shown; a failed check reaches the island. MangoHud is in
+  `bootstrap.sh` for new machines (here: `sudo apt install mangohud`, not done: needs a password).
+  Checks: `verify-modes.js`, `verify-hud.js`, `verify-hud-hook.py`, `verify-settings-modes.py`,
+  `verify-modes-nested.sh`, plus the palette, Mario and Settings checks.
 
 ### Still to do
 
@@ -1606,6 +1617,10 @@ on the desktop (Home stays a layer on Super+H), live blur, boot/GDM themes, soun
   drop it on the Shelf, drag it into another app; Super+Ctrl+S; Files ▸ Put on Shelf.
 - 🔬 Live (after the same restart): Super+I on this desktop with the real hub, a real meeting coming
   up, music playing; the cards' clicks into Home and the Agent Office.
+- 🔬 Live (after the same restart): each mode from Super+Alt+1-5 and the Control Center, the real
+  power-profile hold in Dev/Play (`powerprofilesctl` shows it), Present's stay-awake, the HUD over a
+  real full-screen video, a failing `verify-*` in a new terminal reaching the island; the HUD's shell
+  CPU against idle (budget: within 0.5%); "Mario, meeting mode" once the hub restarts with the new phrases.
 
 ## Immediate next work
 
