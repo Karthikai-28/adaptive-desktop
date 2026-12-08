@@ -38,6 +38,13 @@ if ! modinfo v4l2loopback >/dev/null 2>&1; then
     echo "Installing the v4l2loopback module..."
     sudo apt-get install -y v4l2loopback-dkms
 fi
+# v4l2loopback needs the kernel's video core (videodev), which a minimal or
+# cloud kernel leaves out: Ubuntu ships it in linux-modules-extra.
+if ! modinfo videodev >/dev/null 2>&1; then
+    echo "Installing the kernel's video modules (linux-modules-extra-$(uname -r))..."
+    sudo apt-get install -y "linux-modules-extra-$(uname -r)" ||
+        echo "No linux-modules-extra for $(uname -r); the virtual cameras need the kernel's videodev module." >&2
+fi
 
 echo "v4l2loopback" | sudo tee "$CONF_LOAD" >/dev/null
 # exclusive_caps makes browsers accept them as cameras; video_nr keeps their numbers steady.
