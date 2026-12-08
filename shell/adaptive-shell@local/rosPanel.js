@@ -403,7 +403,7 @@ var RosPanel = class RosPanel {
         if (!this._icon)
             return;
         const recording = !!(this._runs && this._runs.recording);
-        const backend = Main._dynamicIsland && Main._dynamicIsland.backend;
+        const backend = global._dynamicIsland && global._dynamicIsland.backend;
         if (backend && backend.setRosRecording)
             backend.setRosRecording(recording ? this._runs.recording : null);
         const alarmed = this._diagnosticSignature && this._diagnosticSignature !== '[]';
@@ -598,7 +598,7 @@ var RosPanel = class RosPanel {
     // The Dynamic Island when it is there, a notification for what matters
     // otherwise. The island hides the text while the screen is shared.
     _island(type, priority, message, icon = '✦', data = {}) {
-        const island = Main._dynamicIsland;
+        const island = global._dynamicIsland;
         if (island && island.backend && island.backend.emitEvent) {
             island.backend.emitEvent(type, {
                 provider: 'ros', priority, dwellMs: priority === 1 ? -1 : 4000,

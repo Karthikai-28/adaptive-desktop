@@ -102,6 +102,8 @@ REMOVED = [
     (r"statusArea\.aggregateMenu\b(?!\s*\?|\s*$)", "the aggregate menu is gone in GNOME 43 (Compat.systemMenu)"),
     (r"Clutter\.Color\b", "Clutter.Color is gone in GNOME 47 (Cogl.Color)"),
     (r"Meta\.Rectangle\b", "Meta.Rectangle is Mtk.Rectangle from GNOME 45"),
+    (r"\bMain\.[A-Za-z_$][\w$]*\s*=(?!=)",
+     "Main is a read-only ES module from GNOME 45: keep shared state on global, not Main"),
 ]
 found = []
 for path in sorted(SHELL.glob("*.js")):

@@ -501,7 +501,6 @@ var IslandOverlay = class IslandOverlay {
     constructor(uiController) {
         this._ui = uiController;
         this._actor = null;
-        this._blurEffect = null;
 
         // Container structure
         this._headerBox = null;
@@ -675,19 +674,11 @@ var IslandOverlay = class IslandOverlay {
         });
         this._actor.connect("leave-event", () => this._ui._anchor._onMouseLeave());
 
-        // Optional Shell.BlurEffect
-        if (Shell && Shell.BlurEffect) {
-            try {
-                const Compat = _loadModule('compat');
-                this._blurEffect = new Shell.BlurEffect({
-                    brightness: 0.75,
-                    ...(Compat.blurProps ? Compat.blurProps(28) : { sigma: 28 }),
-                    mode: Shell.BlurMode.BACKGROUND,
-                });
-            } catch (e) {
-                this._blurEffect = null;
-            }
-        }
+        // Glass: the wallpaper picture blurred once (windowGlass.js), not a live background blur,
+        // which re-read and blurred the screen behind the card on every frame it was open.
+        const Glass = _loadModule('windowGlass');
+        if (Glass.Surfaces)
+            Glass.Surfaces.add(this._actor);    // forgotten when the card is destroyed
     }
 
     _buildQuotaCard() {
@@ -1378,15 +1369,6 @@ var IslandOverlay = class IslandOverlay {
             });
         }
 
-        // Apply blur effect
-        if (this._blurEffect && this._actor.add_effect_with_name) {
-            try {
-                if (this._actor.get_effect && !this._actor.get_effect("island-blur")) {
-                    this._actor.add_effect_with_name("island-blur", this._blurEffect);
-                }
-            } catch (e) {}
-        }
-
         // Cancel an interrupted close without jumping back to the starting frame.
         this._actor.remove_all_transitions();
         if (this._actor.opacity === 0)
@@ -1444,17 +1426,11 @@ var IslandOverlay = class IslandOverlay {
                 onComplete: () => {
                     if (!this._actor || this._isExpanded) return;
                     this._actor.visible = false;
-                    if (this._blurEffect && this._actor.remove_effect_by_name) {
-                        try { this._actor.remove_effect_by_name("island-blur"); } catch (e) {}
-                    }
                 },
             });
         } else {
             this._actor.visible = false;
             this._actor.opacity = 0;
-            if (this._blurEffect && this._actor.remove_effect_by_name) {
-                try { this._actor.remove_effect_by_name("island-blur"); } catch (e) {}
-            }
         }
     }
 
@@ -1613,7 +1589,7 @@ var IslandUI = class IslandUI {
         this._watchCast();
 
         if (typeof Main !== "undefined" && Main) {
-            Main._dynamicIsland = this;
+            global._dynamicIsland = this;
         }
 
         this._updateUI();
@@ -1774,8 +1750,8 @@ var IslandUI = class IslandUI {
             (Main && Main.layoutManager).uiGroup.remove_child(this._overlay.getActor());
         }
 
-        if (typeof Main !== "undefined" && Main && Main._dynamicIsland === this) {
-            Main._dynamicIsland = null;
+        if (typeof Main !== "undefined" && Main && global._dynamicIsland === this) {
+            global._dynamicIsland = null;
         }
 
         this._overlay.destroy();

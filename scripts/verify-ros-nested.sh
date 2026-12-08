@@ -428,14 +428,14 @@ seen="$(ros_text "const restore = () => ros._confirmed('param-profile:/talker:Be
 seen="$(ros_text "ros._recordTopics(); ros._recordTopics();
     for (let i = 0; i < 40; i++) { if (ros._runs && ros._runs.recording &&
         ros._icon.has_style_class_name('adaptive-ros-recording') &&
-        Main._dynamicIsland.backend.getMultiActivitySlots().primary?.type === 'ros') return true; await sleep(250); }
+        global._dynamicIsland.backend.getMultiActivitySlots().primary?.type === 'ros') return true; await sleep(250); }
     return JSON.stringify(ros._notes.bag);")"
 [ "$seen" = true ]; check $? "ros: Record starts a bag and the icon shows it$([ "$seen" = true ] || echo " ($seen)")"
 sleep 2
 seen="$(ros_text "ros._stop('bag');
     for (let i = 0; i < 40; i++) { if (!(ros._runs && ros._runs.recording) && ros._status.bags.length === 1 &&
         !ros._icon.has_style_class_name('adaptive-ros-recording') &&
-        Main._dynamicIsland.backend.getMultiActivitySlots().primary?.type !== 'ros') return true; await sleep(250); }
+        global._dynamicIsland.backend.getMultiActivitySlots().primary?.type !== 'ros') return true; await sleep(250); }
     return JSON.stringify(ros._status.bags);")"
 [ "$seen" = true ]; check $? "ros: Stop saves the bag, lists it and clears the icon$([ "$seen" = true ] || echo " ($seen)")"
 

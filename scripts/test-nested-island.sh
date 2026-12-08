@@ -93,24 +93,24 @@ take_shot() {
 
 # Verify extension is enabled
 EXT_STATE="$(probe "
-if (!Main._dynamicIsland) {
+if (!global._dynamicIsland) {
     const ext = Main.extensionManager ? Main.extensionManager.lookup('$UUID') : null;
     if (ext && ext.state !== 1 && Main.extensionManager.enableExtension) {
         Main.extensionManager.enableExtension('$UUID');
     }
 }
-return (typeof adaptive !== 'undefined' && adaptive) || (Main && Main._dynamicIsland) ? true : false;
+return (typeof adaptive !== 'undefined' && adaptive) || (Main && global._dynamicIsland) ? true : false;
 ")"
 echo "Adaptive extension lookup: $EXT_STATE"
 
 # Check if dynamicIsland is attached
-ISLAND_ACTIVE="$(probe "return (Main && Main._dynamicIsland) ? true : false")"
+ISLAND_ACTIVE="$(probe "return (Main && global._dynamicIsland) ? true : false")"
 echo "Dynamic Island attached: $ISLAND_ACTIVE"
 
 # 1. Screenshot: IDLE State
 echo "Capturing 01_idle_state.png..."
 probe "
-const island = Main._dynamicIsland;
+const island = global._dynamicIsland;
 if (island && island._backend) {
     island._backend._surfacedEvent = null;
     island._backend._queue = [];
@@ -136,7 +136,7 @@ cp "$SCREEN_DIR/01_idle_state.png" "$SCREEN_DIR/fix_idle.png"
 # 2. Screenshot: COMPACT Quota
 echo "Capturing 02_compact_quota.png..."
 probe "
-const island = Main._dynamicIsland;
+const island = global._dynamicIsland;
 island.contract({
     surfacedEvent: {
         type: 'QUOTA_CAUTION_BREACH',
@@ -162,7 +162,7 @@ cp "$SCREEN_DIR/02_compact_quota.png" "$SCREEN_DIR/fix_compact.png"
 # 3. Screenshot: COMPACT Task
 echo "Capturing 03_compact_task.png..."
 probe "
-const island = Main._dynamicIsland;
+const island = global._dynamicIsland;
 island.contract({
     surfacedEvent: {
         type: 'TASK_STARTED',
@@ -182,7 +182,7 @@ take_shot "$SCREEN_DIR/03_compact_task.png"
 # 4. Screenshot: COMPACT Media
 echo "Capturing 04_compact_media.png..."
 probe "
-const island = Main._dynamicIsland;
+const island = global._dynamicIsland;
 island.contract({
     surfacedEvent: {
         type: 'TRACK_CHANGED',
@@ -202,7 +202,7 @@ take_shot "$SCREEN_DIR/04_compact_media.png"
 # 5. Screenshot: COMPACT Timer
 echo "Capturing 05_compact_timer.png..."
 probe "
-const island = Main._dynamicIsland;
+const island = global._dynamicIsland;
 island.contract({
     surfacedEvent: {
         type: 'TIMER_STARTED',
@@ -222,7 +222,7 @@ take_shot "$SCREEN_DIR/05_compact_timer.png"
 # 6. Screenshot: SATELLITE (Multi-Activity)
 echo "Capturing 06_satellite_multi_activity.png..."
 probe "
-const island = Main._dynamicIsland;
+const island = global._dynamicIsland;
 island.contract({
     surfacedEvent: null,
     multiActivity: {
@@ -241,7 +241,7 @@ take_shot "$SCREEN_DIR/06_satellite_multi_activity.png"
 # 7. Screenshot: EXPANDED AI Quota (Liquid Glass)
 echo "Capturing 07_expanded_quota_liquid_glass.png..."
 probe "
-const island = Main._dynamicIsland;
+const island = global._dynamicIsland;
 island.setTheme('liquid-glass');
 const state = {
     surfacedEvent: null,
@@ -268,7 +268,7 @@ cp "$SCREEN_DIR/07_expanded_quota_liquid_glass.png" "$SCREEN_DIR/fix_expanded.pn
 # 8. Screenshot: EXPANDED Background Tasks (Liquid Glass)
 echo "Capturing 08_expanded_tasks_liquid_glass.png..."
 probe "
-const island = Main._dynamicIsland;
+const island = global._dynamicIsland;
 island.setTheme('liquid-glass');
 const state = {
     surfacedEvent: null,
@@ -297,7 +297,7 @@ take_shot "$SCREEN_DIR/08_expanded_tasks_liquid_glass.png"
 # 9. Screenshot: EXPANDED Media Controls (Liquid Glass)
 echo "Capturing 09_expanded_media_liquid_glass.png..."
 probe "
-const island = Main._dynamicIsland;
+const island = global._dynamicIsland;
 island.setTheme('liquid-glass');
 const state = {
     surfacedEvent: null,
@@ -325,7 +325,7 @@ take_shot "$SCREEN_DIR/09_expanded_media_liquid_glass.png"
 # 10. Screenshot: EXPANDED Focus Timers (Liquid Glass)
 echo "Capturing 10_expanded_timer_liquid_glass.png..."
 probe "
-const island = Main._dynamicIsland;
+const island = global._dynamicIsland;
 island.setTheme('liquid-glass');
 const state = {
     surfacedEvent: null,
@@ -352,7 +352,7 @@ take_shot "$SCREEN_DIR/10_expanded_timer_liquid_glass.png"
 # 11. Screenshot: EXPANDED Dark Precision Theme
 echo "Capturing 11_expanded_dark_precision.png..."
 probe "
-const island = Main._dynamicIsland;
+const island = global._dynamicIsland;
 island.setTheme('dark-precision');
 const state = {
     surfacedEvent: null,
@@ -378,7 +378,7 @@ take_shot "$SCREEN_DIR/11_expanded_dark_precision.png"
 # 12. Screenshot: EXPANDED Dark Precision Tasks
 echo "Capturing 12_expanded_dark_precision_tasks.png..."
 probe "
-const island = Main._dynamicIsland;
+const island = global._dynamicIsland;
 island.setTheme('dark-precision');
 const state = {
     surfacedEvent: null,
