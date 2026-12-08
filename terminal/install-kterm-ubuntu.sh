@@ -299,7 +299,7 @@ restore_uninstall() {
 
 if [[ "$MODE" == uninstall ]]; then
   command -v apt-get >/dev/null 2>&1 || die "apt-get is required for safe restoration."
-  sudo -v
+  sudo -n true 2>/dev/null || sudo -v
   restore_uninstall
   exit 0
 fi
@@ -378,7 +378,7 @@ if [[ -L /etc/alternatives/x-terminal-emulator && ! -e "$STATE_DIR/x-terminal-em
 fi
 
 info "Installing apt prerequisites"
-sudo -v
+sudo -n true 2>/dev/null || sudo -v  # NOPASSWD needs no prompt; -v alone would still ask
 if [[ "$SKIP_APT_UPDATE" != 1 ]]; then sudo apt-get update; fi
 apt_install_required ca-certificates curl git zsh python3 tmux tar gzip unzip xz-utils \
   fontconfig file less procps findutils coreutils util-linux sed grep gawk
