@@ -759,9 +759,12 @@ for entry in "${STAGES[@]}"; do
         echo
         failed+=("$name")
         [ "$optional" = yes ] || [ "$name" = desktop ] || [ "$name" = verify ] || {
-            [ "$MODE" != upgrade-apply ] || rollback "$UPGRADE_FROM" || true
+            # An upgrade is rolled back only when the new version fails its
+            # checks; one stopped by the machine (the network, apt) is
+            # finished by running it again.
             echo "Stopping here: later stages depend on '$name'. Fix the error above and run this again;"
             echo "finished stages are skipped."
+            [ "$MODE" != upgrade-apply ] || echo "(adaptive-desktop upgrade carries on from here)"
             exit 1
         }
     fi
