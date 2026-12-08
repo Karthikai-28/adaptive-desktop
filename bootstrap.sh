@@ -150,6 +150,17 @@ apt_install() {
     sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "$@"
 }
 
+# apt-get install, tried a second time after repairing dpkg: one package
+# whose script failed on a slow network (a snap download) should not end the
+# stage when trying again succeeds.
+apt_retry() {
+    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y "$@" && return 0
+    warn "apt failed; repairing and trying once more"
+    sudo DEBIAN_FRONTEND=noninteractive dpkg --configure -a || true
+    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -f || true
+    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y "$@"
+}
+
 ask_yes() {  # ask_yes "question" -> 0 for yes; default no; no terminal means no
     local answer
     [ -t 0 ] || return 1
@@ -256,11 +267,13 @@ stage_packages() {
     sudo apt-get update -q
     if ! command -v gnome-shell >/dev/null || ! [ -f /usr/share/gnome-session/sessions/ubuntu.session ]; then
         note "installing the Ubuntu GNOME desktop"
-        sudo DEBIAN_FRONTEND=noninteractive apt-get install -y ubuntu-desktop-minimal gdm3
+        # Without the Firefox package: on these releases it only fetches the
+        # snap, which makes apt depend on the snap store answering.
+        apt_retry ubuntu-desktop-minimal gdm3 firefox-
     fi
     adaptive_platform
     resolve_packages "${PACKAGES[@]}" || die "required packages are missing (above); the release is not one Adaptive Desktop knows"
-    apt_install "${RESOLVED[@]}"
+    apt_retry --no-install-recommends "${RESOLVED[@]}"
     # Kernel headers for the link's camera and display modules (dkms).
     apt_install "linux-headers-$(uname -r)" 2>/dev/null || warn "no headers for $(uname -r); the camera and display modules may not build"
     sudo updatedb 2>/dev/null || true

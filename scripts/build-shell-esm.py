@@ -266,12 +266,15 @@ def check(target):
     for path in sorted(target.glob("*.js")):
         exports[path.stem] = set(EXPORTED.findall(path.read_text()))
     parse_dir = Path(tempfile.mkdtemp())
+    node = shutil.which("node")
+    if not node:
+        print("SKIP parsing as ES modules: node is not installed (bootstrap.sh's node stage installs it)")
     for path in sorted(target.glob("*.js")):
         # .mjs: parsed as a module whatever Node's default is.
         copy = parse_dir / (path.stem + ".mjs")
         shutil.copyfile(path, copy)
-        result = subprocess.run(["node", "--check", str(copy)], capture_output=True, text=True)
-        if result.returncode != 0:
+        result = subprocess.run([node, "--check", str(copy)], capture_output=True, text=True) if node else None
+        if result is not None and result.returncode != 0:
             print(f"FAIL {path.name}: does not parse as a module\n{result.stderr.strip()}")
             failures += 1
             continue

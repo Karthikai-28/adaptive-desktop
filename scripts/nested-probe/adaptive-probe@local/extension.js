@@ -31,15 +31,21 @@ const XML = `
   </interface>
 </node>`;
 
-// The Adaptive extension's modules, as `adaptive.extension`, `adaptive.shade`...
-// GNOME 42 keeps them on the extension's `imports`; GNOME 45+ loads ES
+// Calls back with the Adaptive extension's modules, as `adaptive.extension`,
+// `adaptive.shade`... GNOME 42 keeps them on the extension's `imports`, which
+// must never pass through a promise: resolving one looks up `.then` on it, and
+// the importer takes that for a module called "then". GNOME 45+ loads ES
 // modules, and importing one again by its URL gives the instance the shell runs.
-async function adaptiveScope() {
+function withAdaptiveScope(callback) {
     const adaptive = Main.extensionManager.lookup('adaptive-shell@local');
     if (!adaptive)
-        return null;
+        return callback(null);
     if (adaptive.imports)
-        return adaptive.imports;
+        return callback(adaptive.imports);
+    return esmScope(adaptive).then(scope => callback(scope));
+}
+
+async function esmScope(adaptive) {
     const scope = {};
     const files = adaptive.dir.enumerate_children('standard::name', Gio.FileQueryInfoFlags.NONE, null);
     let info;
@@ -57,8 +63,7 @@ class Probe {
         const fail = e => reply(JSON.stringify({ error: `${e}`, stack: e && e.stack ? e.stack : '' }));
         try {
             const body = new Function('Main', 'global', 'imports', 'adaptive', js);
-            adaptiveScope()
-                .then(adaptive => body(Main, global, imports, adaptive))
+            Promise.resolve(withAdaptiveScope(adaptive => body(Main, global, imports, adaptive)))
                 .then(value => reply(JSON.stringify(value === undefined ? null : value)), fail);
         } catch (e) {
             fail(e);
