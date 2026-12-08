@@ -1,83 +1,108 @@
-# Porting to GNOME 45+ and Wayland — assessment
+# Running on GNOME 45+ and newer Ubuntu releases
 
-Status: **not started, by decision.** This branch targets Ubuntu 22.04 and
-GNOME Shell 42 on X11 (see the README: "Do not broaden compatibility on this
-branch without preserving Jammy/GNOME 42 first"). This page records what a
-port would involve, so the decision can be made with the cost in view.
+Status: **done for Ubuntu 24.04 (GNOME 46) and 26.04 (GNOME 50)**, checked by
+installing each in a virtual machine (`scripts/verify-ubuntu-release.sh`).
+Ubuntu 22.04 (GNOME 42) is unchanged and remains the daily machine. The
+release table is `config/ubuntu-releases.json`; what a machine gets is
+`./bootstrap.sh --platform`.
 
-Why it will come up: standard support for Ubuntu 22.04 ends in April 2027.
-Ubuntu 24.04 ships GNOME 46 and defaults to Wayland.
+## One source, two builds
 
-Nothing here has been run on GNOME 45 or later; it is an inventory of this
-repository's code against the changes GNOME made, and should be read as an
-estimate.
+GNOME 45 loads an extension as ES modules and cannot load a legacy one;
+GNOME 42 cannot load ES modules. The source in `shell/adaptive-shell@local/`
+stays written for GNOME 42 and stays the only place to edit.
+`scripts/build-shell-esm.py` writes the GNOME 45+ build from it into
+`.local/shell-esm/` - mechanically, no hand-kept second copy:
 
-## The shell extension
+| GNOME 42 source | GNOME 45+ build |
+| --- | --- |
+| `const { Gio, St } = imports.gi;` | `import Gio from 'gi://Gio';` ... |
+| `const Main = imports.ui.main;` | `import * as Main from 'resource:///org/gnome/shell/ui/main.js';` |
+| `Me.imports.shade` | `import * as __m_shade from './shade.js'` |
+| top-level `var` / `function` / `class` | the same, `export`ed |
+| `ExtensionUtils.getCurrentExtension()` | `Me` from the generated `_esm.js` (dir, path, uuid, metadata) |
+| `function enable()` / `disable()` | plus `export default class ... extends Extension` calling them |
+| `metadata.json` `"shell-version": ["42"]` | the versions in `config/ubuntu-releases.json` (45-50) |
 
-31 modules, about 16,900 lines, in `shell/adaptive-shell@local/`.
+The build checks itself: every module parses as an ES module, and every name
+one module uses from another is something that module exports
+(`build-shell-esm.py --check`, part of `verify-all.sh --quick` through
+`scripts/verify-platform.py`).
 
-**One extension cannot serve both.** GNOME 45 loads extensions as ES modules;
-GNOME 42 cannot load an ES module extension, and 45 cannot load a legacy one.
-A port is a second build of the extension, not a compatibility layer, and
-Jammy would have to keep the current one.
+`scripts/sync-shell.sh` installs whichever build the running GNOME loads;
+`install.sh --status` and `verify-shell-source.sh` compare the live copy
+with that build.
 
-| What changes | Where it is used here | Size of the work |
+## What GNOME changed, answered once: compat.js
+
+A GNOME API that changed between 42 and 50 is called only through
+`shell/adaptive-shell@local/compat.js`, which does exactly what the code did
+before on GNOME 42:
+
+| GNOME | Change | Helper |
 | --- | --- | --- |
-| `imports.gi.*`, `imports.ui.*`, `imports.misc.*` become `import ... from 'gi://...'` and `resource:///...` | about 106 import lines across every module | Mechanical |
-| `Me.imports.x` becomes a relative `import` | 45 places; the two classes spread over files (`extension.js` + `shell*.js`, `controlCenter.js` + `cc*.js`) copy methods onto a prototype, which works unchanged with ES modules | Mechanical |
-| `init/enable/disable` functions become a default-exported `Extension` class | `extension.js` | Small |
-| `log()` / `logError()` globals are gone (`console.*`) | 129 calls | Mechanical |
-| `ExtensionUtils.getCurrentExtension()` is gone | 18 imports | Mechanical |
-| **The system menu was replaced by Quick Settings (GNOME 43)**; `Main.panel.statusArea.aggregateMenu` no longer exists | The whole Control Center is built on it (`controlCenter.js`, `cc*.js`, about 3,900 lines), and five other modules reach for it | **Rewrite.** GNOME's Quick Settings already provides tiles and sliders, so much of the Control Center would be re-based on it or dropped |
-| The date menu's internals moved | The Shade reaches into them in 19 places (`shade.js`, `notifications.js`) | Rework, checked against each release |
-| `add_actor` / `remove_actor` removed (GNOME 46) | 9 calls | Small |
-| `imports.ui.status.volume` and `rfkill` restructured for Quick Settings | Control Center | Part of the rewrite above |
-| Screenshot UI internals | `screenText.js`, screen-record tile | Rework |
+| 43 | The system menu (aggregate menu) became Quick Settings | `systemMenu()`, `systemMenuName()`: the Control Center, USB, ROS and system panels attach to whichever exists; both have `menu.box` and `_indicators` |
+| 46 | `add_actor` removed; `St.ScrollView` takes `set_child` | `setScrollChild()`; plain parents use `add_child` (valid on 42 too) |
+| 46 | `Shell.BlurEffect` `sigma` became `radius` (twice the value) | `blurProps()` |
+| 46 | `MessageTray.Source` / `Notification` take one object; `addNotification` | `notificationSource()`, `showNotification()` |
+| 49 | `Meta.Window.get_maximized()` and the flags of `maximize()` / `unmaximize()` removed | `maximizeFlags()`, `isMaximized()`, `maximize()`, `unmaximize()` |
 
-The dock (`shellDock*.js`, about 3,100 lines) uses stable Clutter, St and Meta
-APIs and should port with little more than the import changes; so should the
-lock screen module, the project indicator, clipboard history, snapshots and
-the drop-down terminal.
+`scripts/verify-platform.py` fails if any other module calls one of those
+APIs directly, so a new use cannot slip past on 42 and break on 46.
 
-## Outside the shell: X11 assumptions
+## The session
 
-These work only on X11 today and need a Wayland answer, whatever the GNOME
-version:
-
-| Component | X11 dependency | On Wayland |
+| Release | Session | Why |
 | --- | --- | --- |
-| Command palette (`apps/adaptive-command`) | positions and focuses its own window with `xdotool` | A normal app cannot place itself. Either the shell places it (as it does the drop-down terminal), or the palette becomes a shell surface |
-| `scripts/window-cli.py` (tiling, placement) | `xdotool`, `wmctrl` | Move into the shell, which can do all of it natively |
-| `scripts/adaptive-gestures.py` | reads libinput itself because X11 has no touchpad gestures | Unnecessary: GNOME's own gestures exist on Wayland. The service would be dropped |
-| `scripts/adaptive-display-guard.py` | `xrandr` | Mutter's DisplayConfig D-Bus API, or drop it if the ghost-output problem does not occur under Wayland |
-| Drop-down terminal | finds its window by X11 role after a shell restart | Already falls back to the window class when there is no role |
-| `scripts/adaptive-lid-watch.sh`, lock preview | X11 tools | Re-check against Wayland session behaviour |
+| 22.04 | X11 | as before |
+| 24.04 | X11 (`ubuntu-xorg`) | Ubuntu still ships it, and the desktop's window tools (`xdotool`, `wmctrl`) are X11 tools |
+| 26.04 | Wayland | Ubuntu removed the X11 session |
 
-The Nautilus fork is a separate question: it is Nautilus 42 with the GTK 3
-extension API. Nautilus 43+ moved to GTK 4 and removed
-`LocationWidgetProvider`, which is how the inspector attaches. On a newer
-Ubuntu the inspector would need the fork carried forward or a different
-attachment.
+`scripts/install-adaptive-session.sh` copies Ubuntu's own entry of that kind
+under another name, and removes the other kind - which is what a release
+upgrade from 24.04 to 26.04 needs.
 
-## What is already in place for a port
+## Files
 
-- `scripts/verify-shell-nested.sh` loads the extension into a real nested
-  GNOME Shell and exercises it. On a machine with GNOME 46 the same script
-  would test a ported extension, which is the only practical way to port
-  16,900 lines without a second physical machine.
-- `scripts/verify-shell-imports.py` and `verify-shell-methods.py` check
-  cross-file references statically; both need a small update for `import`
-  syntax.
-- Decisions were moved out of GNOME-specific code into `adaptiveUtil.js`
-  (no imports, tested under Node), which ports as it is.
+The Nautilus fork is Nautilus 42.6 with the GTK 3 extension API (the
+inspector is a `LocationWidgetProvider`). Nautilus 43+ is GTK 4 and removed
+that API, so on 24.04 and 26.04 the `files-fork` stage is skipped and Files is
+Ubuntu's own, without the inspector. Carrying the inspector forward means a
+GTK 4 rewrite of `extension/adaptive_files/` against the Nautilus 4 extension
+API; it is not started.
 
-## A reasonable order, if it is done
+## Wayland (26.04)
 
-1. A 24.04 virtual machine with the nested-shell check running there.
-2. Mechanical conversion of every module to ES modules; get the dock, lock
-   screen and palette bridge loading.
-3. Decide the Control Center's future on Quick Settings before porting any
-   of it.
-4. Shade and notifications against the new date menu.
-5. Move window placement into the shell and retire the X11 helpers.
-6. Decide what happens to the Nautilus fork.
+Inside the shell nothing depends on X11. Outside it, on a Wayland session:
+
+| Component | On Wayland |
+| --- | --- |
+| Command palette | runs; `xdotool` placement and focus reach only X11 windows, so GNOME places it |
+| `scripts/window-cli.py` (tiling from outside) | reaches only X11 apps; the shell's own tiling (`shellActions.js`) works for every window |
+| `scripts/adaptive-gestures.py` | not needed: GNOME's own touchpad gestures work on Wayland |
+| `scripts/adaptive-display-guard.py` | `xrandr` sees only Xwayland outputs; the guard does nothing there |
+
+## Upgrading Ubuntu under it
+
+After `do-release-upgrade` the new GNOME refuses the old build. At the next
+login, `scripts/adaptive-platform-check.sh` (autostart, every session)
+notices the new release, puts the new GNOME's build in place, and asks for
+`adaptive-desktop upgrade`, which repeats every stage built for the old
+release and verifies (docs/NEW_MACHINE.md, *After an Ubuntu release upgrade*).
+
+## Checking it
+
+```sh
+scripts/verify-platform.py                 # seconds: decisions, build, guard
+scripts/verify-ubuntu-release.sh 24.04     # a VM: get.sh install or upgrade, the
+scripts/verify-ubuntu-release.sh 26.04     #   shell headless, a real GDM login
+```
+
+`scripts/verify-shell-nested.sh` runs on either: nested on Xvfb on GNOME
+42, and on GNOME 45+ a headless gnome-shell with a virtual monitor (GNOME 49
+removed nested mode), with the ES module build of the extension and probe.
+
+A GNOME newer than the table (a future Ubuntu) gets the build with its
+version added and is reported *untested*; GNOME's own safety net applies
+(an extension that throws on enable is turned off, and the Adaptive watchdog
+stands the desktop down after repeated crashes).

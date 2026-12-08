@@ -1,6 +1,6 @@
 # Adaptive Desktop
 
-A productivity-first desktop experience layer built on Ubuntu 22.04, working
+A productivity-first desktop experience layer built on Ubuntu LTS, working
 product name **Karthi's OS**. Ubuntu stays underneath as the stable foundation
 and the guaranteed recovery path; the visible desktop stops feeling like Ubuntu.
 
@@ -14,7 +14,7 @@ notifications, workspaces, power — it is preserved and reskinned, not replaced
 
 ## Target platform
 
-Deliberately constrained to the development machine:
+The development machine:
 
 ```text
 Ubuntu 22.04.5 LTS · GNOME Shell 42.x · GDM · X11 Adaptive session
@@ -22,8 +22,14 @@ Intel integrated graphics · 16 GB RAM · 1920x1200
 Nautilus baseline: Ubuntu Nautilus 42.6
 ```
 
-Do not broaden compatibility on this branch without preserving Jammy/GNOME 42
-first.
+It also installs on **Ubuntu 24.04** (GNOME 46, X11 session) and **26.04**
+(GNOME 50, Wayland session): the shell is built for GNOME 45+ from the same
+source (`scripts/build-shell-esm.py`, version differences in `compat.js`),
+and each release is installed and checked in a VM by
+`scripts/verify-ubuntu-release.sh`. The release table is
+`config/ubuntu-releases.json`; what still differs is in `docs/NEW_MACHINE.md`
+and `docs/GNOME_PORT.md`. Keep GNOME 42 working first: it is the machine this
+runs on every day.
 
 ## Architecture
 
@@ -65,17 +71,27 @@ if a rollback is ever needed.
 
 ## Install
 
-On a new machine with nothing of Adaptive on it (Ubuntu 22.04), one command
-does everything - packages, the Files build, the login session, the phone
-link, the Agent Office - and a terminal at the first Adaptive login finishes
-the sign-ins and pairs the phone. See `docs/NEW_MACHINE.md`.
+One command, on a new machine or one that has it already (Ubuntu 22.04,
+24.04 or 26.04):
 
 ```sh
-git clone https://github.com/Karthikai-28/adaptive-desktop.git   # anywhere, any user
-adaptive-desktop/bootstrap.sh            # --restore FILE brings your old settings
+bash <(curl -fsSL https://raw.githubusercontent.com/Karthikai-28/adaptive-desktop/master/get.sh)
 ```
 
-On a machine that has it:
+New machine: it clones into `~/adaptive-desktop` and does everything -
+packages, the login session, the phone link, the Agent Office (and on 22.04
+the Files build) - then verifies it all and says *Installed and verified*. A
+terminal at the first Adaptive login finishes the sign-ins and pairs the
+phone. Installed machine: it upgrades, verifies, and puts the old version back
+if the new one fails. See `docs/NEW_MACHINE.md`.
+
+```sh
+adaptive-desktop upgrade    # the same upgrade, later
+adaptive-desktop status     # what is installed, what is out of date
+adaptive-desktop verify     # every check, now
+```
+
+By hand, on a machine that has it:
 
 ```sh
 ./install.sh --status     # what is installed and what is out of date

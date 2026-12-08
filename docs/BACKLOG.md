@@ -724,7 +724,20 @@ comparing the set of methods before and after and by the sandboxes above.
   Center still shows a limit where the firmware has one.
 - **Continuous clipboard sync and notification mirroring to a phone.** Both
   are settings of KDE Connect and GSConnect themselves.
-- **GNOME 45+ and Wayland.** Assessed, not started: `docs/GNOME_PORT.md`.
+- **GNOME 45+ and Wayland.** Moved to built: see *Ubuntu 24.04 / 26.04, one-command install and upgrade* below.
+
+### Ubuntu 24.04 / 26.04, one-command install and upgrade (2026-12-08)
+
+- ✅ GNOME 45+ shell build generated from the GNOME 42 source (`scripts/build-shell-esm.py`); API
+  differences 43-50 only in `compat.js`, guarded by `scripts/verify-platform.py`. GNOME 42 nested check unchanged and passing.
+- ✅ Release table `config/ubuntu-releases.json` + `scripts/adaptive_platform.py`: tested / untested / refused; X11 session on
+  22.04 and 24.04, Wayland on 26.04; per-release package resolution; Files fork only on 22.04.
+- ✅ `get.sh` one-liner (clone + `bootstrap.sh`, or upgrade), `bootstrap.sh` `verify` stage and `--upgrade` (fast-forward,
+  re-exec, redo what changed, verify, roll back), `adaptive-desktop` command, release-upgrade notice at login.
+- 🔬 `scripts/verify-ubuntu-release.sh 24.04` / `26.04` (KVM guests: get.sh install, headless shell, real GDM login) - results below.
+- ⬜ Files inspector on Nautilus 46+ (GTK 4 rewrite of `extension/adaptive_files/`).
+- ⬜ On Wayland, `window-cli.py` and the palette's placement reach only X11 windows; route them through the shell bridge.
+- 🔬 Not yet on real hardware with 24.04 or 26.04 (no second machine); only in VMs.
 
 ## Milestone 17 — Adaptive Link: the computer from your phone
 
