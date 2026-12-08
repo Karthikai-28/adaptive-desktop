@@ -525,6 +525,12 @@ upgrade() {
     local before upstream after
     before="$(git -C "$REPO" rev-parse HEAD 2>/dev/null)" ||
         die "$REPO is not a git checkout; install a fresh one with get.sh"
+    # An upgrade cut off half way (a closed terminal, a lost connection) can
+    # leave git's lock behind; with no git running it is stale.
+    if [ -e "$REPO/.git/index.lock" ] && ! pgrep -x git >/dev/null; then
+        note "removing a stale git lock left by an interrupted run"
+        rm -f "$REPO/.git/index.lock"
+    fi
     if [ "$NO_FETCH" = 0 ]; then
         upstream="$(git -C "$REPO" rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null)" ||
             die "this checkout's branch follows no remote branch, so there is nothing to upgrade from (--no-fetch upgrades it as it is)"
@@ -532,8 +538,11 @@ upgrade() {
         git -C "$REPO" fetch --quiet "${upstream%%/*}" || die "could not reach ${upstream%%/*}; nothing was changed"
         # Fast-forward only: local commits or changes the new version touches
         # stop the upgrade before anything is changed.
-        git -C "$REPO" merge --ff-only --quiet "$upstream" ||
+        local merge_out
+        merge_out="$(git -C "$REPO" merge --ff-only --quiet "$upstream" 2>&1)" || {
+            printf '%s\n' "$merge_out" | sed 's/^/   /' >&2
             die "this checkout has commits or changes that the new version conflicts with; nothing was changed (see git status)"
+        }
         after="$(git -C "$REPO" rev-parse HEAD)"
         if [ "$before" = "$after" ]; then
             note "already the newest version: $(git -C "$REPO" log -1 --format='%h %s')"
