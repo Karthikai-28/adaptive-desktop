@@ -281,6 +281,9 @@ stage_packages() {
     adaptive_platform
     resolve_packages "${PACKAGES[@]}" || die "required packages are missing (above); the release is not one Adaptive Desktop knows"
     apt_retry --no-install-recommends "${RESOLVED[@]}"
+    # What this stage installed from: an upgrade compares its own list with it.
+    mkdir -p "$STATE"
+    printf '%s\n' "${PACKAGES[@]}" > "$STATE/packages.list"
     # Kernel headers for the link's camera and display modules (dkms).
     apt_install "linux-headers-$(uname -r)" 2>/dev/null || warn "no headers for $(uname -r); the camera and display modules may not build"
     sudo updatedb 2>/dev/null || true
@@ -559,6 +562,9 @@ upgrade() {
 # Before the stages run: decide which of them the upgrade repeats.
 upgrade_prepare() {
     local changed stage
+    # PLATFORM_* for resolve_packages below (it names the release; unset, the
+    # script would stop there under set -u).
+    adaptive_platform
     if changed="$(python3 "$S/adaptive_platform.py" --changed)"; then
         warn "Ubuntu changed since Adaptive Desktop was installed: $changed"
         note "repeating everything that was built for the old release"
@@ -570,16 +576,29 @@ upgrade_prepare() {
     # got: the packages stage again. Only added ones, so a package the owner
     # removed on purpose is not put back, and asked of dpkg, so there is no
     # sudo when nothing is new.
+    # The list the packages stage last installed from; from before that was
+    # recorded, the list of the version being upgraded from.
     local old_list added=() spec
-    old_list="$(git -C "$REPO" show "${UPGRADE_FROM:-HEAD}:bootstrap.sh" 2>/dev/null |
-        sed -n '/^PACKAGES=(/,/^)/p' | sed 's/#.*//' | tr ' \t' '\n\n' | tr -d '"' | grep -v '^PACKAGES=($\|^)$\|^$')"
+    if [ -f "$STATE/packages.list" ]; then
+        old_list="$(cat "$STATE/packages.list")"
+    else
+        old_list="$(git -C "$REPO" show "${UPGRADE_FROM:-HEAD}:bootstrap.sh" 2>/dev/null |
+            sed -n '/^PACKAGES=(/,/^)/p' | sed 's/#.*//' | tr ' \t' '\n\n' | tr -d '"' | grep -v '^PACKAGES=($\|^)$\|^$')"
+    fi
     for spec in "${PACKAGES[@]}"; do
         grep -qxF -- "$spec" <<<"$old_list" || added+=("$spec")
     done
     if [ "${#added[@]}" -gt 0 ]; then
-        if ! resolve_packages "${added[@]}" >/dev/null 2>&1 ||
-            { [ "${#RESOLVED[@]}" -gt 0 ] &&
-              dpkg-query -W -f='${Status}\n' "${RESOLVED[@]}" 2>&1 | grep -qv '^install ok installed$'; }; then
+        local installed="" redo=0
+        if ! resolve_packages "${added[@]}" >/dev/null 2>&1; then
+            redo=1      # a required one this release lacks: the stage says which
+        elif [ "${#RESOLVED[@]}" -gt 0 ]; then
+            # dpkg-query fails for a package it has never seen: read its answer
+            # first (under pipefail its failure would hide grep's).
+            installed="$(dpkg-query -W -f='${Status}\n' "${RESOLVED[@]}" 2>&1 || true)"
+            grep -qv '^install ok installed$' <<<"$installed" && redo=1
+        fi
+        if [ "$redo" = 1 ]; then
             note "the new version needs packages this machine does not have yet: ${added[*]}"
             rm -f "$STATE/packages.done"
         fi

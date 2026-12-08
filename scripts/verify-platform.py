@@ -142,6 +142,38 @@ check(get.rstrip().endswith('main "$@"; exit $?'),
 help_text = subprocess.run(["bash", str(REPO / "bootstrap.sh"), "--list"], capture_output=True, text=True).stdout
 check("verify " in help_text, "bootstrap.sh ends with a verify stage")
 
+# --------------------------------------------- upgrade: packages stage again
+# bootstrap.sh's upgrade_prepare, under the script's own set -Euo pipefail,
+# with a stage-mark folder of its own: it reruns the packages stage only for a
+# package the new list adds that is not installed.
+UPGRADE_TEST = r"""
+set -Euo pipefail
+REPO="$1"; S="$REPO/scripts"; STATE="$2"; UPGRADE_FROM=HEAD
+. "$S/adaptive-paths.sh"
+eval "$(sed -n '/^resolve_packages() {/,/^}/p; /^upgrade_prepare() {/,/^}/p' "$REPO/bootstrap.sh")"
+note() { :; }; warn() { :; }
+python3() { [ "${2:-}" = --changed ] && return 1; command python3 "$@"; }   # Ubuntu did not change
+IFS=' ' read -ra PACKAGES <<<"$3"
+printf '%s\n' $4 > "$STATE/packages.list"
+touch "$STATE/packages.done"
+upgrade_prepare
+[ -f "$STATE/packages.done" ] && echo kept || echo redo
+"""
+def upgrade_case(packages, recorded):
+    import tempfile
+    with tempfile.TemporaryDirectory() as state:
+        out = subprocess.run(["bash", "-c", UPGRADE_TEST, "_", str(REPO), state, packages, recorded],
+                             capture_output=True, text=True)
+        return out.stdout.strip().splitlines()[-1:] or [f"died ({out.returncode}): {out.stderr.strip()[-200:]}"]
+if subprocess.run(["sh", "-c", "command -v apt-cache && command -v dpkg-query"], capture_output=True).returncode == 0:
+    check(upgrade_case("bash", "bash") == ["kept"], "upgrade: nothing added, the packages stage is not redone")
+    check(upgrade_case("bash ?no-such-package-xyz", "bash") == ["kept"],
+          "upgrade: an added optional package this release lacks does not redo it")
+    check(upgrade_case("bash no-such-package-xyz", "bash") == ["redo"],
+          "upgrade: an added package this machine lacks redoes it")
+else:
+    print("SKIP upgrade package checks: no apt here")
+
 # ------------------------------------------------------- shell typelibs
 # What gnome-shell's own package already depends on, on every release.
 WITH_SHELL = {"Clutter", "Cogl", "Meta", "Shell", "St", "Gio", "GLib", "GObject", "Graphene",
