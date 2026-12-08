@@ -281,7 +281,11 @@ class Voice:
                 words = self.partial
             else:
                 if looking:
+                    # the last look's words are still the words so far (the audio can all
+                    # arrive before that look had a turn to answer)
                     await self.wait_for(looking, deadline)
+                    seen = looking.result()
+                    self.partial = (rules.strip_wake(seen) if wake else seen)[:4000]
                 looking = asyncio.create_task(self.worker.ask(b"F", bytes(pcm), "final"))
                 await self.wait_for(looking, deadline)
                 words, looking = looking.result(), None
