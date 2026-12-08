@@ -519,13 +519,12 @@ var GroupedNotificationSection = GObject.registerClass({
         if (!group)
             return;
 
-        const message = new Calendar.NotificationMessage(notification);
-        message.setSecondaryActor(new Calendar.TimeLabel(notification.datetime));
+        const message = Compat.notificationMessage(notification);
 
         const urgent = notification.urgency === MessageTray.Urgency.CRITICAL;
 
         notification.connectObject('updated', () => {
-            message.setSecondaryActor(new Calendar.TimeLabel(notification.datetime));
+            Compat.notificationMessageTime(message, notification);
             group.updateUrgency(message,
                 notification.urgency === MessageTray.Urgency.CRITICAL);
         }, message);

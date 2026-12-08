@@ -21,6 +21,8 @@ const { Meta } = imports.gi;
 const Config = imports.misc.config;
 const Main = imports.ui.main;
 const MessageTray = imports.ui.messageTray;
+const Calendar = imports.ui.calendar;
+const MessageList = imports.ui.messageList;
 
 var shellMajor = parseInt(`${Config.PACKAGE_VERSION}`.split('.')[0], 10) || 42;
 
@@ -106,6 +108,22 @@ function bluetoothRfkill(indicator) {
 }
 
 // -------------------------------------------------------- notifications
+
+// A notification as the shade shows it. Up to GNOME 45 the message takes a
+// separate time label; from 46 it shows the notification's time itself
+// (TimeLabel is gone, and the class moved to messageList).
+function notificationMessage(notification) {
+    const Message = Calendar.NotificationMessage || MessageList.NotificationMessage;
+    const message = new Message(notification);
+    notificationMessageTime(message, notification);
+    return message;
+}
+
+// After the notification changed: its time again, where the message has a label for it.
+function notificationMessageTime(message, notification) {
+    if (Calendar.TimeLabel && message.setSecondaryActor)
+        message.setSecondaryActor(new Calendar.TimeLabel(notification.datetime));
+}
 
 // A tray source's icon changed: a signal of its own before GNOME 46, the
 // icon property's notify after.

@@ -102,6 +102,7 @@ REMOVED = [
     (r"statusArea\.aggregateMenu\b(?!\s*\?|\s*$)", "the aggregate menu is gone in GNOME 43 (Compat.systemMenu)"),
     (r"Clutter\.Color\b", "Clutter.Color is gone in GNOME 47 (Cogl.Color)"),
     (r"Meta\.Rectangle\b", "Meta.Rectangle is Mtk.Rectangle from GNOME 45"),
+    (r"Calendar\.(TimeLabel|NotificationMessage)\b", "GNOME 46 dropped Calendar.TimeLabel and moved NotificationMessage (Compat.notificationMessage)"),
     (r"['\"]icon-updated['\"]", "a tray source's icon-updated signal is notify::icon in GNOME 46 (Compat.SOURCE_ICON_CHANGED)"),
     (r"_bluetooth\._client\b|bt\._proxy\b", "the Bluetooth indicator wraps its client from GNOME 43 (Compat.bluetoothClient / bluetoothRfkill)"),
     (r"\bMain\.[A-Za-z_$][\w$]*\s*=(?!=)",
