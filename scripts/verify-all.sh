@@ -142,6 +142,7 @@ PY
 }
 step "Files inspector: every method the controller calls is defined" quiet inspector_static
 step "Files icons match their generator (scripts/build-file-icons.py)" quiet python3 "$REPO/scripts/build-file-icons.py" --check
+step "Quick Look: what each file is, Markdown, sizes, keys" quiet python3 "$REPO/scripts/verify-quicklook.py" --pure
 
 if [ "$QUICK" = 0 ]; then
     step "Fingerprint enrollment window (virtual display, fixture reader)" quiet xvfb-run -a /usr/bin/python3 "$REPO/scripts/verify-fingerprint-ui.py"
@@ -151,6 +152,8 @@ if [ "$QUICK" = 0 ]; then
     step "ROS 2 panel helper against real nodes (private domain; skips without ROS 2)" quiet python3 "$REPO/scripts/verify-ros-panel.py"
     step "ROS 2 New package: every template created, built and run (skips without ROS 2)" quiet python3 "$REPO/scripts/verify-ros-package-create.py"
     step "Files with the inspector (the Nautilus fork, sandboxed)" quiet python3 "$REPO/scripts/verify-files-inspector.py"
+    step "Quick Look: every kind of file, keys, D-Bus activation (virtual display, private bus)" quiet python3 "$REPO/scripts/verify-quicklook.py"
+    step "Quick Look from Files: Space, arrows, Space again (the Nautilus fork, sandboxed)" quiet python3 "$REPO/scripts/verify-quicklook-files.py"
     step "Adaptive Link: the daemon against a phone and three intruders" quiet python3 "$REPO/scripts/verify-link.py"
     step "Adaptive Link: the Android app on a device (skips with none attached)" quiet python3 "$REPO/scripts/verify-link-android.py"
     step "Kinect 3D scanning: snapshots, held turns, failures, units, cancel (synthetic depth)" quiet "$REPO/.local/air-venv/bin/python" "$REPO/scripts/verify-kinect-scan.py"

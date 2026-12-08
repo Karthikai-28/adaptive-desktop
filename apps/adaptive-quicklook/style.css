@@ -1,0 +1,175 @@
+/* GENERATED from style.src.css by scripts/build-tokens.py. Edit style.src.css, then run the script.
+   Colours come from tokens/adaptive.tokens.json. */
+/*
+ * Adaptive Quick Look - one file shown large.
+ *
+ * A graphite pane on the window's own shadow, a header with the file's name and
+ * what it is, and the file itself on the darkest ground so pictures and pages
+ * stand out. Colours, radii and motion come from tokens/adaptive.tokens.json.
+ */
+
+window.adaptive-quicklook,
+window.adaptive-quicklook.background {
+    background-color: #1C1C1E;
+    color: #F5F5F8;
+}
+
+window.adaptive-quicklook decoration {
+    border-radius: 18px;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.16);
+}
+
+window.adaptive-quicklook .ql-header {
+    background-image: none;
+    background-color: #242426;
+    border: none;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 18px 18px 0 0;
+    box-shadow: none;
+    min-height: 52px;
+    padding: 0 10px 0 16px;
+}
+
+.ql-title {
+    font-weight: 700;
+    font-size: 14px;
+    color: #F5F5F8;
+}
+
+.ql-sub {
+    font-size: 12px;
+    color: #A4A4A7;
+}
+
+window.adaptive-quicklook .ql-icon {
+    min-width: 34px;
+    min-height: 34px;
+    padding: 0;
+    border-radius: 8px;
+    border: none;
+    background-image: none;
+    background-color: rgba(255, 255, 255, 0.08);
+    color: #F5F5F8;
+    box-shadow: none;
+    transition: background-color 120ms;
+}
+
+window.adaptive-quicklook .ql-icon:hover {
+    background-color: rgba(255, 255, 255, 0.16);
+}
+
+window.adaptive-quicklook .ql-primary {
+    min-height: 34px;
+    padding: 0 14px;
+    border-radius: 17px;
+    border: none;
+    background-image: none;
+    background-color: #0A84FF;
+    color: #FFFFFF;
+    font-weight: 600;
+    box-shadow: none;
+    transition: background-color 120ms;
+}
+
+window.adaptive-quicklook .ql-primary:hover {
+    background-color: #409CFF;
+}
+
+window.adaptive-quicklook .ql-primary:active {
+    background-color: #0058D0;
+}
+
+window.adaptive-quicklook .ql-primary:disabled {
+    background-color: rgba(255, 255, 255, 0.08);
+    color: #636365;
+}
+
+.ql-body {
+    background-color: #151517;
+    border-radius: 0 0 18px 18px;
+}
+
+.ql-canvas {
+    background-color: #151517;
+}
+
+.ql-text,
+.ql-text text {
+    background-color: #151517;
+    color: #CACACD;
+    font-size: 13px;
+}
+
+.ql-prose,
+.ql-prose text {
+    font-size: 15px;
+}
+
+.ql-pages {
+    padding: 22px 0;
+}
+
+.ql-page {
+    box-shadow: 0 10px 34px rgba(0, 0, 0, 0.45);
+}
+
+.ql-thumb-scroll {
+    background-color: #1C1C1E;
+    border-right: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.ql-thumbs {
+    padding: 12px;
+}
+
+window.adaptive-quicklook .ql-thumb {
+    padding: 2px;
+    border-radius: 4px;
+    border: 2px solid transparent;
+    background-image: none;
+    background-color: transparent;
+    box-shadow: none;
+}
+
+window.adaptive-quicklook .ql-thumb:hover {
+    border-color: #0A84FF;
+}
+
+.ql-list,
+.ql-list:selected {
+    background-color: #151517;
+    color: #CACACD;
+    font-size: 13px;
+}
+
+.ql-list:selected {
+    background-color: rgba(10, 132, 255, 0.16);
+    color: #F5F5F8;
+}
+
+.ql-muted {
+    color: #A4A4A7;
+    font-size: 13px;
+}
+
+.ql-headline {
+    font-size: 17px;
+    font-weight: 700;
+    color: #F5F5F8;
+}
+
+.ql-fact {
+    font-size: 14px;
+    font-weight: 600;
+    color: #F5F5F8;
+}
+
+.ql-big-icon {
+    color: #868688;
+}
+
+.ql-controls {
+    padding: 10px 14px;
+    background-color: #242426;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+}

@@ -1548,6 +1548,30 @@ was re-derived and no code copied), OpenJarvis (Apache-2.0).
   the multiplier's feel, a full program week.
 - 🔬 OpenJarvis: install it and run `jarvis serve`, then check its real reply shape against Mario.
 
+## Milestone 29 — From three desktop reels: Quick Look, Shelf, Glance, Modes, HUD, glass (2026-12-08)
+
+Source: three short videos (a desktop "Dynamic Island", ironthese's dock for Windows with a notch,
+widgets, a HUD and five profiles, and the LunariaOS distribution). Ideas only; nothing installed or
+copied. Order: Quick Look, palette previews, Shelf, Glance, Modes + HUD, glass. Not adopted: widgets
+on the desktop (Home stays a layer on Super+H), live blur, boot/GDM themes, sounds.
+
+### Done (software, checked)
+
+- ✅ Quick Look (`apps/adaptive-quicklook/`): Space in Files previews pictures (animated too), PDF pages
+  with thumbnails, code with highlighting in the terminal colours, Markdown drawn as text, folders,
+  archives, 3D scan figures, audio and video, and the facts of anything else. It answers
+  org.gnome.NautilusPreviewer2 as sushi does, so the fork and stock Nautilus both use it; D-Bus
+  activated, exits two minutes after the last preview. Every arrow goes to Files (its list view moves
+  only up and down); Page keys and the wheel scroll. A Space held in Files, or typing elsewhere when it
+  takes focus, does not close it. Open with, Send to phone (the QR share), Put on Shelf (once the Shelf
+  exists). Checks: `verify-quicklook.py` (rules; every kind on its own Xvfb and bus; activation),
+  `verify-quicklook-files.py` (the fork: Space, arrows, held Space, Escape).
+- ✅ Installed here; shown on the live desktop through D-Bus (a PDF, mapped, Visible true then false).
+
+### Still to do
+
+- 🔬 Live: Space in the real Files on this desktop, arrows across a folder of mixed files, a long video.
+
 ## Immediate next work
 
 0. ROS 2 panel: `./scripts/sync-shell.sh`, restart the shell, open the

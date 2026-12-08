@@ -55,6 +55,7 @@ PARTS=(
     "phone|Phone: the paired Android phone and its apps in windows here (scrcpy)|status_phone|$S/install-phone.sh"
     "gestures|Touchpad gesture service|status_gestures|$S/install-gestures.sh"
     "files|Files inspector for the Nautilus fork|status_files|install_files"
+    "quicklook|Quick Look: Space in Files shows the file at full size|status_quicklook|$S/install-quicklook.sh"
     "wallpaper|Hourly wallpaper rotation|status_unit adaptive-wallpaper.timer|$S/install-wallpaper-rotation.sh"
     "file-index|Fifteen-minute home index for the palette|status_unit adaptive-index.timer|$S/install-file-index.sh"
     "power|Power profile follows the charger (only if you turned it on)|status_power|install_power"
@@ -122,6 +123,11 @@ status_cast() {
 status_phone() {
     [ -f "$APPS/adaptive-phone.desktop" ] || { echo "not in the app grid"; return; }
     [ -x "$REPO/.local/scrcpy/scrcpy" ] || echo "scrcpy is not in .local/scrcpy"
+}
+
+status_quicklook() {
+    local state
+    state="$("$S/install-quicklook.sh" --status)" || echo "$state"
 }
 
 status_settings() {

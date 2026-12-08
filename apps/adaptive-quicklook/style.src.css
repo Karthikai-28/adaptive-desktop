@@ -1,0 +1,173 @@
+/*
+ * Adaptive Quick Look - one file shown large.
+ *
+ * A graphite pane on the window's own shadow, a header with the file's name and
+ * what it is, and the file itself on the darkest ground so pictures and pages
+ * stand out. Colours, radii and motion come from tokens/adaptive.tokens.json.
+ */
+
+window.adaptive-quicklook,
+window.adaptive-quicklook.background {
+    background-color: $surface.window;
+    color: $text.primary;
+}
+
+window.adaptive-quicklook decoration {
+    border-radius: $radius.large;
+    box-shadow: 0 14px 36px $black/45, 0 0 0 1px $line.2;
+}
+
+window.adaptive-quicklook .ql-header {
+    background-image: none;
+    background-color: $surface.pane;
+    border: none;
+    border-bottom: 1px solid $line.1;
+    border-radius: $radius.large $radius.large 0 0;
+    box-shadow: none;
+    min-height: 52px;
+    padding: 0 10px 0 16px;
+}
+
+.ql-title {
+    font-weight: 700;
+    font-size: 14px;
+    color: $text.primary;
+}
+
+.ql-sub {
+    font-size: 12px;
+    color: $text.tertiary;
+}
+
+window.adaptive-quicklook .ql-icon {
+    min-width: 34px;
+    min-height: 34px;
+    padding: 0;
+    border-radius: $radius.small;
+    border: none;
+    background-image: none;
+    background-color: $fill.2;
+    color: $text.primary;
+    box-shadow: none;
+    transition: background-color $motion.feedback;
+}
+
+window.adaptive-quicklook .ql-icon:hover {
+    background-color: $fill.4;
+}
+
+window.adaptive-quicklook .ql-primary {
+    min-height: 34px;
+    padding: 0 14px;
+    border-radius: 17px;
+    border: none;
+    background-image: none;
+    background-color: $accent;
+    color: $text.on-accent;
+    font-weight: 600;
+    box-shadow: none;
+    transition: background-color $motion.feedback;
+}
+
+window.adaptive-quicklook .ql-primary:hover {
+    background-color: $accent.hover;
+}
+
+window.adaptive-quicklook .ql-primary:active {
+    background-color: $accent.pressed;
+}
+
+window.adaptive-quicklook .ql-primary:disabled {
+    background-color: $fill.2;
+    color: $text.disabled;
+}
+
+.ql-body {
+    background-color: $surface.ground;
+    border-radius: 0 0 $radius.large $radius.large;
+}
+
+.ql-canvas {
+    background-color: $surface.ground;
+}
+
+.ql-text,
+.ql-text text {
+    background-color: $surface.ground;
+    color: $text.secondary;
+    font-size: 13px;
+}
+
+.ql-prose,
+.ql-prose text {
+    font-size: 15px;
+}
+
+.ql-pages {
+    padding: 22px 0;
+}
+
+.ql-page {
+    box-shadow: 0 10px 34px $black/45;
+}
+
+.ql-thumb-scroll {
+    background-color: $surface.window;
+    border-right: 1px solid $line.1;
+}
+
+.ql-thumbs {
+    padding: 12px;
+}
+
+window.adaptive-quicklook .ql-thumb {
+    padding: 2px;
+    border-radius: 4px;
+    border: 2px solid transparent;
+    background-image: none;
+    background-color: transparent;
+    box-shadow: none;
+}
+
+window.adaptive-quicklook .ql-thumb:hover {
+    border-color: $accent;
+}
+
+.ql-list,
+.ql-list:selected {
+    background-color: $surface.ground;
+    color: $text.secondary;
+    font-size: 13px;
+}
+
+.ql-list:selected {
+    background-color: $accent.tint;
+    color: $text.primary;
+}
+
+.ql-muted {
+    color: $text.tertiary;
+    font-size: 13px;
+}
+
+.ql-headline {
+    font-size: 17px;
+    font-weight: 700;
+    color: $text.primary;
+}
+
+.ql-fact {
+    font-size: 14px;
+    font-weight: 600;
+    color: $text.primary;
+}
+
+.ql-big-icon {
+    color: $text.quaternary;
+}
+
+.ql-controls {
+    padding: 10px 14px;
+    background-color: $surface.pane;
+    border-top: 1px solid $line.1;
+}
