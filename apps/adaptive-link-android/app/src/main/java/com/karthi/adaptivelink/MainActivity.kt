@@ -61,6 +61,8 @@ import kotlinx.coroutines.launch
 enum class Page {
     Home, Apps, Screen, Trackpad, Ink, Media, Presenter, Run, Files, Camera, Tasks, Devices, Network, Desktop,
     Bluetooth, DisplaySound, Services, Windows, Controls, Gamepad, Scan, More, Office, Island, Desk,
+    /** The laptop's screen, edge to edge and under the finger, from the moment it opens. */
+    FullControl,
 }
 
 /** Apple dark appearance with true OLED black canvas and curated accents. */
@@ -394,6 +396,7 @@ private fun Pages(
             Page.Island -> IslandSettings(activity) { go(Page.Home) }
             Page.Apps -> AppsPage(activity, client, store) { go(Page.Home) }
             Page.Screen -> ScreenPage(activity, client, store) { go(Page.Home) }
+            Page.FullControl -> ScreenPage(activity, client, store, appTitle = "Full screen control", startFull = true) { go(Page.Home) }
             Page.Trackpad -> TrackpadPage(activity, client, onInk = { go(Page.Ink) }) { go(Page.Home) }
             Page.Ink -> InkStudioPage(activity, client, onMirror = { go(Page.Screen) }) { go(Page.Home) }
             Page.Media -> MediaPage(client) { go(Page.Home) }

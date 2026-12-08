@@ -23,7 +23,10 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,6 +43,9 @@ import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.Computer
+import androidx.compose.material.icons.filled.Draw
+import androidx.compose.material.icons.filled.Laptop
+import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.filled.DesktopWindows
@@ -372,25 +378,31 @@ private data class Tile(val page: Page, val label: String, val detail: String, v
 private val TILES = listOf(
     Tile(Page.Desk, "Desk Panel", "Widgets, layouts & control deck", Icons.Filled.Computer),
     Tile(Page.Office, "Office", "Your AI team", Icons.Filled.Groups),
-    Tile(Page.Screen, "Screen", "See and control", Icons.Filled.DesktopWindows),
-    Tile(Page.Trackpad, "Trackpad", "Pointer and keyboard", Icons.Filled.Mouse),
-    Tile(Page.Media, "Media", "Play, pause, volume", Icons.Filled.PlayCircle),
-    Tile(Page.Presenter, "Presenter", "Slides, with a timer", Icons.Filled.Slideshow),
+    Tile(Page.Camera, "Webcam", "This phone's camera", Icons.Filled.Videocam),
+    Tile(Page.Files, "Files", "Browse, open, send", Icons.Filled.Folder),
     Tile(Page.Apps, "Apps", "Your apps and saved layouts", Icons.Filled.Apps),
     Tile(Page.Run, "Run", "Commands and apps", Icons.Filled.Terminal),
-    Tile(Page.Files, "Files", "Browse, open, send", Icons.Filled.Folder),
-    Tile(Page.Camera, "Webcam", "This phone's camera", Icons.Filled.Videocam),
     Tile(Page.Tasks, "Tasks", "Processes and load", Icons.Filled.Memory),
-    Tile(Page.Devices, "Devices", "USB and drives", Icons.Filled.Usb),
-    Tile(Page.Network, "Network", "Connections and traffic", Icons.Filled.Wifi),
+    Tile(Page.Windows, "Windows", "Switch, move, close", Icons.Filled.Window),
     Tile(Page.Desktop, "Desktop", "Projects, focus, windows", Icons.Filled.Dashboard),
     Tile(Page.Controls, "Controls", "Your own buttons", Icons.Filled.Apps),
     Tile(Page.Scan, "Scan", "Paper to a PDF", Icons.Filled.DocumentScanner),
-    Tile(Page.Windows, "Windows", "Switch, move, close", Icons.Filled.Window),
+    Tile(Page.Devices, "Devices", "USB and drives", Icons.Filled.Usb),
+    Tile(Page.Network, "Network", "Connections and traffic", Icons.Filled.Wifi),
     Tile(Page.DisplaySound, "Display", "Screens and sound", Icons.Filled.Tune),
     Tile(Page.Bluetooth, "Bluetooth", "Devices nearby", Icons.Filled.Bluetooth),
     Tile(Page.Services, "Services", "Start, stop, restart", Icons.Filled.SettingsSuggest),
     Tile(Page.More, "More", "Clipboard, power, settings", Icons.Filled.MoreHoriz),
+)
+
+/** In the hand: the tools held while looking at the laptop, as story bubbles under the screen. */
+private val BUBBLES = listOf(
+    Bubble(Page.Screen, "Screen", Icons.Filled.DesktopWindows),
+    Bubble(Page.Trackpad, "Trackpad", Icons.Filled.Mouse),
+    Bubble(Page.Ink, "Ink", Icons.Filled.Draw),
+    Bubble(Page.Media, "Media", Icons.Filled.PlayCircle),
+    Bubble(Page.Presenter, "Presenter", Icons.Filled.Slideshow),
+    Bubble(Page.Gamepad, "Game pad", Icons.Filled.SportsEsports),
 )
 
 private fun tileGradient(page: Page): Pair<Color, Color> = when (page) {
@@ -459,6 +471,7 @@ fun HomeScreen(
 
     // One column: Laptop tools is also shown inside the mobile desktop, in a Box where loose siblings would be
     // drawn on top of each other (the status card used to cover this bar and its Computers button).
+    // Below the bar, one grid scrolls everything: the laptop, the screen, the tools in the hand, the rest.
     Column(Modifier.fillMaxSize()) {
     TopBar(client.computer.name) {
         // Which computer: the others this phone is paired with, and pairing another.
@@ -481,10 +494,24 @@ fun HomeScreen(
             }
         }
     }
-    Column(Modifier.padding(horizontal = 16.dp)) {
+    val seen = remember { mutableSetOf<Any>() }
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(3),
+        modifier = Modifier.padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(bottom = 20.dp),
+    ) {
+      item(key = "status", span = { GridItemSpan(maxLineSpan) }) {
         Card(Modifier.fillMaxWidth()) {
             val status = state.status
-            Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+            // The laptop wears a turning ring while it is there, like someone live.
+            StoryRing(live = status != null, size = 54.dp) {
+                Icon(Icons.Filled.Laptop, null, Modifier.size(24.dp), tint = if (status != null) Color(0xFFF5F5F7) else Color(0xFF8E8E93))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
                 if (status != null) {
                     val via = if (client.tunnelled) "Direct P2P" else "Local Wi-Fi"
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -497,13 +524,13 @@ fun HomeScreen(
                         ) {
                             Box(Modifier.size(7.dp).clip(CircleShape).background(Color(0xFF30D158)))
                             Spacer(Modifier.width(6.dp))
-                            Text("ONLINE · 60 FPS ULTRA", color = Color(0xFF30D158), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("ONLINE", color = Color(0xFF30D158), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                         Spacer(Modifier.weight(1f))
                         Text(via, color = Color(0xFF8E8E93), fontSize = 12.sp, fontWeight = FontWeight.Medium)
                     }
-                    Spacer(Modifier.height(14.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Spacer(Modifier.height(10.dp))
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         status.optJSONObject("battery")?.let { b ->
                             val pct = b.optInt("percent")
                             val charging = b.optBoolean("charging")
@@ -571,28 +598,31 @@ fun HomeScreen(
                     if (woke.isNotEmpty()) { Spacer(Modifier.height(6.dp)); Muted(woke) }
                 }
             }
+            }
         }
-        Spacer(Modifier.height(10.dp))
-        // One way in to everything below, and more: ask for it.
-        AskBox(client, enabled = state.connected)
-        if (state.connected) FrontCard(client)
-        Spacer(Modifier.height(10.dp))
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(3),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(bottom = 20.dp),
-        ) {
-            items(TILES) { tile ->
+      }
+      // One way in to everything below, and more: ask for it.
+      item(key = "ask", span = { GridItemSpan(maxLineSpan) }) { AskBox(client, enabled = state.connected) }
+      if (state.connected) item(key = "front", span = { GridItemSpan(maxLineSpan) }) { FrontCard(client) }
+      // The whole screen first: what this page is most often opened for.
+      item(key = "hero", span = { GridItemSpan(maxLineSpan) }) {
+        Box(Modifier.cascadeIn(0, "hero", seen)) { ScreenHero(state.connected) { onOpen(Page.FullControl) } }
+      }
+      item(key = "bubbles", span = { GridItemSpan(maxLineSpan) }) { BubbleRow(BUBBLES, state.connected, onOpen) }
+      item(key = "rest", span = { GridItemSpan(maxLineSpan) }) {
+        Text("Everything else", Modifier.padding(top = 4.dp, start = 2.dp), color = Color(0xFF8E8E93), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+      }
+      itemsIndexed(TILES, key = { _, tile -> tile.page }) { index, tile ->
                 val enabled = state.connected || tile.page == Page.More
                 val (g1, g2) = tileGradient(tile.page)
                 // As tall as what it says, not a fixed shape: more tools fit on a screen and nothing is cut.
+                // Each arrives a moment after the one before, and gives under the thumb.
                 Column(
-                    Modifier.fillMaxWidth().heightIn(min = 104.dp)
+                    Modifier.fillMaxWidth().cascadeIn(index + 1, tile.page, seen).heightIn(min = 104.dp)
                         .clip(RoundedCornerShape(20.dp))
                         .background(Color(0xFF1C1C1E))
                         .border(0.5.dp, Color(0x1FFFFFFF), RoundedCornerShape(20.dp))
-                        .clickable(enabled = enabled) { onOpen(tile.page) }
+                        .then(if (enabled) Modifier.pressable { onOpen(tile.page) } else Modifier)
                         .padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -610,8 +640,7 @@ fun HomeScreen(
                             overflow = TextOverflow.Ellipsis)
                     }
                 }
-            }
-        }
+      }
     }
     }
 }

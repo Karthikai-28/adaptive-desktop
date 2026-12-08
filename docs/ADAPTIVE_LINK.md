@@ -321,8 +321,27 @@ views of the same computer: **Continue** contains every live laptop window,
 active and recent first; **Phone workspace** contains apps running in the
 private phone-sized session; and **Apps** contains installed laptop apps and
 Adaptive Link's native tools. Every screen in this table is in its drawer,
-and all of them together are under *Laptop tools*, which is pinned to Home to
-begin with. A compact **AI usage** card on Home shows the current
+and all of them together are under *Laptop tools*, the raised button in the
+middle of the bottom bar.
+
+The bottom bar holds all eight places at once on any phone 344 dp wide or more
+(`ShellTabs.fits`): icons only, the chosen one's name rising under it, a pill
+sliding to it on a spring and a light tick under the thumb; a tablet shows
+every name. *Laptop tools* opens on **Take over the screen**: *Full screen
+control* shows the laptop's screen edge to edge (`Page.FullControl`, Android's
+bars and the app's own bar hidden, the screen kept on). Tap clicks, drag holds
+the button, pinch zooms; down the right, as in a short-video app, are round
+buttons for the keyboard, scroll mode, fitting the screen again, the quality,
+and leaving. They tuck away after a few seconds; the slim tab on the edge
+brings them back, and Back leaves full screen for Laptop tools. Under it, the
+tools held while looking at the laptop (Screen in a window, Trackpad, Ink,
+Media, Presenter, Game pad) are story bubbles; the rest are tiles that arrive
+one after another. The laptop wears a turning ring while it is connected. The
+motion is in `Reel.kt`; every loop there is read in the draw phase, so nothing
+recomposes per frame. Emulator check: `LINK_ANDROID_ONLY=tools
+scripts/verify-link-android.py` (with `LINK_ANDROID_SHOTS=DIR` for pictures).
+
+A compact **AI usage** card on Home shows the current
 Claude and Gemini plan windows from the same snapshot as the desktop's
 Dynamic Island. **Refresh** reloads status and usage; **Reconnect** discards the
 old transport and discovers the paired computer again without unpairing. Usage

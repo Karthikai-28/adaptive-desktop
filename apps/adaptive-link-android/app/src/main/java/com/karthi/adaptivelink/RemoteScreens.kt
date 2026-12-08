@@ -14,6 +14,9 @@ import android.os.Build
 import android.util.DisplayMetrics
 import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.HighQuality
+import androidx.compose.material.icons.filled.ZoomOutMap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -272,7 +275,7 @@ private fun DisplaySettings(store: Store, onDone: (changed: Boolean) -> Unit) {
 }
 
 @Composable
-fun ScreenPage(activity: Activity, client: LinkClient, store: Store, workspaceId: String = "", contentStamp: String = "", whole: Boolean = false, mobileSession: String = "", appTitle: String = "Screen", onBack: () -> Unit) {
+fun ScreenPage(activity: Activity, client: LinkClient, store: Store, workspaceId: String = "", contentStamp: String = "", whole: Boolean = false, mobileSession: String = "", appTitle: String = "Screen", startFull: Boolean = false, onBack: () -> Unit) {
     var frame by remember { mutableStateOf<Bitmap?>(null) }
     var note by remember { mutableStateOf("Connecting…") }
     var quality by remember { mutableStateOf(store.screenQuality) }
@@ -382,15 +385,22 @@ fun ScreenPage(activity: Activity, client: LinkClient, store: Store, workspaceId
 
     // Full screen: chosen from the bar, or by itself while this phone is a
     // display of the computer and held as it shows it.
-    var full by remember { mutableStateOf(false) }
+    // Opened as Full screen control, it is only that: leaving full screen leaves the page.
+    var full by remember { mutableStateOf(startFull) }
     var hint by remember { mutableStateOf(false) }
-    LaunchedEffect(sideways, extended) { if (extended.isNotEmpty()) full = sideways || store.displayTurns }
-    BackHandler(enabled = full) { full = false }
+    LaunchedEffect(sideways, extended) { if (extended.isNotEmpty()) full = sideways || store.displayTurns || startFull }
+    fun leaveFull() { if (startFull) onBack() else full = false }
+    BackHandler(enabled = full) { leaveFull() }
     DisposableEffect(full) {
         val on = full
-        if (on) fullScreen(activity, true)
-        onDispose { if (on) fullScreen(activity, false) }
+        if (on) { fullScreen(activity, true); Immersive.on = true }
+        onDispose { if (on) { fullScreen(activity, false); Immersive.on = false } }
     }
+    // The column of buttons on the right of a full screen: shown on arrival, then
+    // tucked away after a while so the screen is all picture; a tap on the tab brings it back.
+    var rail by remember { mutableStateOf(true) }
+    var railTouched by remember { mutableIntStateOf(0) }
+    LaunchedEffect(full, rail, railTouched, keyboard) { if (full && rail && !keyboard) { delay(4500); rail = false } }
     LaunchedEffect(full) { hint = full; if (full) { delay(3000); hint = false } }
 
     // Leaving, this phone lets go of its display rather than taking it away:
@@ -456,6 +466,7 @@ fun ScreenPage(activity: Activity, client: LinkClient, store: Store, workspaceId
     fun at(offset: Offset): Pair<Float, Float>? =
         picture.takeIf { it != IntSize.Zero }?.let { touchToScreen(unzoomed(offset, box, zoom, shift), box, it) }
 
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().imePadding()) {
         if (!full) TopBar(appTitle, onBack) {
             Box {
@@ -673,13 +684,41 @@ fun ScreenPage(activity: Activity, client: LinkClient, store: Store, workspaceId
                 }
             }
             if (hint) Text(
-                "Swipe in from an edge and go back to leave full screen", color = Color.White,
+                "Go back to leave full screen · the buttons on the right open the keyboard and scrolling", color = Color.White,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp)
                     .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 6.dp),
             )
         }
         if (scrolling && !full) Muted("Scroll mode: drag up and down to scroll", Modifier.padding(8.dp))
-        if (keyboard && !full) KeyboardBar(::send)
+        if (keyboard) KeyboardBar(::send)
+    }
+    if (full) {
+        androidx.compose.animation.AnimatedVisibility(rail, Modifier.align(Alignment.CenterEnd).padding(end = 10.dp),
+            enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut() +
+                androidx.compose.animation.slideOutHorizontally { it }) {
+            // A tap on a button still fading out brings the column back rather than letting it go.
+            fun touch(action: () -> Unit): () -> Unit = { action(); rail = true; railTouched++ }
+            ReelRail(Modifier, listOfNotNull(
+                RailAction("Keyboard", "Keys", Icons.Filled.Keyboard, keyboard, touch { keyboard = !keyboard }),
+                RailAction("Scroll mode", "Scroll", Icons.Filled.SwapVert, scrolling, touch { scrolling = !scrolling }),
+                if (zoom != 1f) RailAction("Fit the whole screen", "Fit", Icons.Filled.ZoomOutMap, onClick = touch { zoom = 1f; shift = Offset.Zero }) else null,
+                RailAction("Quality: ${quality.replaceFirstChar { it.uppercase() }}", quality.replaceFirstChar { it.uppercase() }, Icons.Filled.HighQuality,
+                    onClick = touch {
+                        val order = listOf("ultra", "high", "medium", "low")
+                        quality = order[(order.indexOf(quality) + 1).mod(order.size)]
+                        store.screenQuality = quality
+                    }),
+                RailAction("Leave full screen", "Exit", Icons.Filled.FullscreenExit, onClick = ::leaveFull),
+            ))
+        }
+        // Tucked away: a slim tab on the edge brings the buttons back.
+        if (!rail) Box(
+            Modifier.align(Alignment.CenterEnd).size(18.dp, 64.dp)
+                .clip(RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp)).background(Color(0x661C1C1E))
+                .clickable { rail = true }.semantics { contentDescription = "Show screen controls" },
+            contentAlignment = Alignment.Center,
+        ) { Box(Modifier.size(3.dp, 28.dp).clip(CircleShape).background(Color(0x99FFFFFF))) }
+    }
     }
     if (settings) DisplaySettings(store) { changed ->
         settings = false

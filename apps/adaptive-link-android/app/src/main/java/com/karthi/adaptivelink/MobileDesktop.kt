@@ -86,6 +86,7 @@ private val NativeApps = listOf(
     ShellApp("native:office", "Office", Page.Office, Icons.Default.Groups),
     ShellApp("native:control", "Control Center", icon = Icons.Default.Tune), ShellApp("native:files", "Files", Page.Files, Icons.Default.Folder),
     ShellApp("native:tasks", "Tasks", Page.Tasks, Icons.Default.Memory), ShellApp("native:remote", "Desktop Remote", Page.Screen, Icons.Default.DesktopWindows),
+    ShellApp("native:fullscreen", "Full screen control", Page.FullControl, Icons.Default.Fullscreen),
     ShellApp("native:workspaces", "Desktop workspaces", Page.Apps, Icons.Default.Dashboard), ShellApp("native:camera", "Camera & microphone", Page.Camera, Icons.Default.Videocam),
     ShellApp("native:scanner", "Scanner", Page.Scan, Icons.Default.DocumentScanner), ShellApp("native:presenter", "Presentation remote", Page.Presenter, Icons.Default.Slideshow),
     ShellApp("native:trackpad", "Laptop trackpad", Page.Trackpad, Icons.Default.TouchApp), ShellApp("native:controls", "Global controls", Page.Controls, Icons.Default.SmartButton),
@@ -932,7 +933,8 @@ internal fun MobileDesktop(activity: MainActivity, client: LinkClient, store: St
             Button(onClick = ::stop) { Text("Stop") }
         }
         // The Office has its own tabs and connection line: it fills the screen without the shell's.
-        val ownChrome = (location == "native" && nativePage == Page.Office) || location == "continue"
+        // A full screen of the laptop (Screen, Full screen control) holds the whole phone: no bar under it.
+        val ownChrome = (location == "native" && nativePage == Page.Office) || location == "continue" || Immersive.on
         if (!ownChrome && note.isNotBlank() && note != "Connected · ${client.computer.name}" && (location != "app" || !online || note.startsWith("Step"))) Text(note, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (!ownChrome) ShellTabBar(ShellTabs.all, ShellTabs.selected(location, nativePage)) { tab ->

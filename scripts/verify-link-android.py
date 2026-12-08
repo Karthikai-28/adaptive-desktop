@@ -284,8 +284,8 @@ def screens(check, adb, device, control, build_env, sandbox):
     def type_into(placeholder, text):
         if not tap(placeholder, wait=1):
             empty_field()
-        for start in range(0, len(text), 120):   # in pieces: adb drops long input
-            sh("shell", "input", "text", text[start:start + 120].replace(" ", "%s"))   # adb types up to the first space
+        for start in range(0, len(text), 40):   # in pieces: adb drops long input (120 at a time still lost some)
+            sh("shell", "input", "text", text[start:start + 40].replace(" ", "%s"))   # adb types up to the first space
         sh("shell", "input", "keyevent", "KEYCODE_BACK")   # hide the keyboard
         time.sleep(1)
 
@@ -312,7 +312,12 @@ def screens(check, adb, device, control, build_env, sandbox):
     sh("logcat", "-c")
     # LINK_ANDROID_ONLY=office: pair by code and go straight to the office.
     office_only = os.environ.get("LINK_ANDROID_ONLY") == "office"
-    if on_emulator and not office_only and os.environ.get("LINK_ANDROID_ONLY") != "desk":
+    if os.environ.get("LINK_ANDROID_ONLY") == "tools":
+        # Paired by code, the shorter way: this run is about the bar and Laptop tools.
+        open_app()
+        tap("Use a pairing code instead")
+        step(pair_by_code(), "code: a typed pairing code pairs the phone")
+    elif on_emulator and not office_only and os.environ.get("LINK_ANDROID_ONLY") != "desk":
         # ------------------------------------------ by account, no code
         signed_in_as("someone-else@example.com")
         open_app()
@@ -377,8 +382,44 @@ def screens(check, adb, device, control, build_env, sandbox):
     if not office_only:
         # ------------------------------------------------ the mobile desktop
         # Opening the app lands on the laptop's mobile desktop, not a dashboard.
-        step(shell_home() and has("Home", "Apps", "Running") and reach("Laptop tools") and has("Files", "Control Center", "Laptop tools"),
+        step(shell_home() and has("Home", "Apps", "Running") and reach("Laptop tools") and has("Files", "Control", "Laptop tools"),
              "mobile desktop: the app opens at Home, with its pins and Home, All Apps and Running")
+        if os.environ.get("LINK_ANDROID_ONLY") == "tools":
+            # The bottom bar holds every place without scrolling, Laptop tools among them;
+            # it opens on the full screen, which takes the whole phone, bar and all.
+            def tools_shot(name):
+                # The app's window is secure (no screencap from inside the phone); the
+                # emulator can still take the picture from the host's side.
+                folder = os.environ.get("LINK_ANDROID_SHOTS")
+                if folder and on_emulator:
+                    taken = Path(tempfile.mkdtemp())
+                    sh("emu", "screenrecord", "screenshot", str(taken))
+                    Path(folder).mkdir(parents=True, exist_ok=True)
+                    for png in taken.glob("*.png"):
+                        shutil.move(str(png), str(Path(folder) / f"{name}.png"))
+                    shutil.rmtree(taken, ignore_errors=True)
+            bar = ("Home", "Apps", "Running", "Laptop tools", "Desk", "Office", "Files", "Control")
+            step(has(*bar), "bar: all eight places are on screen at once, Laptop tools included")
+            tools_shot("bar-home")
+            step(tap("Laptop tools", wait=3) and has("Full screen control", "Screen", "Trackpad", "Presenter", "Webcam"),
+                 "laptop tools: the full screen first, the tools in the hand under it, the rest below")
+            tools_shot("laptop-tools")
+            tap("Full screen control", wait=2)
+            tools_shot("full-screen-rail")
+            # The buttons tuck away after a few seconds; the tab on the edge brings them back.
+            until(lambda: not has("Connecting"), 15)
+            tap("Show screen controls", wait=1)
+            step(has("Keyboard", "Scroll mode", "Leave full screen") and not has("Running"),
+                 "full screen: the laptop's screen fills the phone, the buttons on the right, no bar under it")
+            tools_shot("full-screen")
+            tap("Show screen controls", wait=1)
+            tap("Keyboard", wait=1.5)
+            step(has("Type, then send", "Leave full screen"), "full screen: the keyboard opens without leaving it")
+            tools_shot("full-screen-keyboard")
+            back()
+            step(until(lambda: has("Full screen control", "Running"), 10), "full screen: back leaves it for Laptop tools, bar and all")
+            sh("shell", "locksettings", "clear", "--old", PIN)
+            return
         if os.environ.get("LINK_ANDROID_ONLY") == "refresh":
             # Home is scrollable; return to its visible connection actions.
             for _ in range(3):
@@ -1235,7 +1276,7 @@ def main():
         encoded = base64.urlsafe_b64encode(json.dumps(offer).encode()).decode()
         # LINK_ANDROID_ONLY=office: the screens below pair through the app itself; the full
         # instrumented run is left out.
-        if os.environ.get("LINK_ANDROID_ONLY") not in ("office", "refresh", "desk"):
+        if os.environ.get("LINK_ANDROID_ONLY") not in ("office", "refresh", "desk", "tools"):
             # The owner's part: when the phone asks, compare and press Pair.
             seen = {}
 
