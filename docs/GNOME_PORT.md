@@ -50,6 +50,21 @@ before on GNOME 42:
 `scripts/verify-platform.py` fails if any other module calls one of those
 APIs directly, so a new use cannot slip past on 42 and break on 46.
 
+Two rules that are not about one API, both found by a real 26.04 install:
+
+- **Never add a property to `Main`.** On GNOME 45+ `Main` is an ES module
+  namespace and read-only, so `Main._x = ...` throws there while working on 42.
+  Shared shell state lives on `global` (the dynamic island is
+  `global._dynamicIsland`). The platform check refuses the assignment.
+- **Every GObject library the shell imports must be installed by
+  `bootstrap.sh`**, or be part of GNOME Shell itself. One missing typelib
+  stops the whole extension from loading (26.04's desktop no longer pulls in
+  GUdev). The platform check compares the imports with the package list.
+
+On Python 3.13+ (Ubuntu 25.04 on) Air and Kinect Motion are reported
+"skipped": MediaPipe's `solutions` API, which they use, was last built for
+Python 3.12.
+
 ## The session
 
 | Release | Session | Why |

@@ -734,7 +734,16 @@ comparing the set of methods before and after and by the sandboxes above.
   22.04 and 24.04, Wayland on 26.04; per-release package resolution; Files fork only on 22.04.
 - ✅ `get.sh` one-liner (clone + `bootstrap.sh`, or upgrade), `bootstrap.sh` `verify` stage and `--upgrade` (fast-forward,
   re-exec, redo what changed, verify, roll back), `adaptive-desktop` command, release-upgrade notice at login.
-- 🔬 `scripts/verify-ubuntu-release.sh 24.04` / `26.04` (KVM guests: get.sh install, headless shell, real GDM login) - results below.
+- 🔬 `scripts/verify-ubuntu-release.sh 24.04` / `26.04` (KVM guests: get.sh install, headless shell, real GDM login).
+  What the 26.04 guest found and fixed so far: the shell did not load (no GUdev typelib; `gir1.2-gudev-1.0` now installed,
+  and `verify-platform.py` checks every typelib the shell imports); the dynamic island did not install (it wrote onto `Main`,
+  read-only as an ES module: now `global._dynamicIsland`, and assignments onto `Main` are refused by the check); copying a
+  clipboard image back crashed gnome-shell 50 (borrowed bytes: now copied); Mario Hub did not start (`audioop` left
+  Python 3.13); the phone display's library is `libevdi1`; a stalled .NET SDK download hung the install (now resumed);
+  the verify stage read shortcuts from the wrong dconf profile; Air's build tools were not installed. The harness itself:
+  install runs detached (a dropped ssh link killed 24.04's run), 6 GB guests (4 GB ran gnome-shell out of memory).
+- ⬜ Air and Kinect Motion on Python 3.13+ (Ubuntu 25.04 on): `mediapipe.solutions` (hands, pose) was last built for
+  Python 3.12. Port `air.py` and `kinect_hub.py` to the MediaPipe Tasks API; until then both are reported "skipped" there.
 - ⬜ Files inspector on Nautilus 46+ (GTK 4 rewrite of `extension/adaptive_files/`).
 - ⬜ On Wayland, `window-cli.py` and the palette's placement reach only X11 windows; route them through the shell bridge.
 - 🔬 Not yet on real hardware with 24.04 or 26.04 (no second machine); only in VMs.
