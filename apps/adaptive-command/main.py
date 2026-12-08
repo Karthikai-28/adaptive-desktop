@@ -53,6 +53,32 @@ MAX_ROWS = 24
 # The window: results on the left, the selected result's preview on the right.
 # Both columns are fixed, so moving through the list never resizes the window.
 PALETTE_WIDTH = 1000
+
+
+# Glass: the shell makes the wallpaper picture blurred once and tinted for its floating surfaces
+# (shell/adaptive-shell@local/windowGlass.js, one glass-shell-<digest>.png at a time in the cache)
+# and the palette wears it too, lined up with the screen. Without one it keeps its flat colour.
+GLASS_DIR = Path(GLib.get_user_cache_dir()) / "adaptive-desktop"
+
+
+def shell_glass_picture(folder=GLASS_DIR):
+    """The shell's glass picture, the newest if a new one is on its way in; None without one."""
+    try:
+        pictures = [(path.stat().st_mtime, path) for path in folder.glob("glass-shell-*.png") if path.is_file()]
+    except OSError:
+        return None
+    return max(pictures)[1] if pictures else None
+
+
+def glass_css(picture, monitor, x, y):
+    """The palette's glass: PICTURE covering MONITOR (x, y, width, height), seen through a window
+    whose top left corner is at X, Y. The picture starts at the border's outer edge, as the shell's
+    does, so the two line up."""
+    mx, my, width, height = monitor
+    uri = Path(picture).resolve().as_uri()
+    return (f'.palette {{ background-image: url("{uri}"); background-repeat: no-repeat; '
+            f"background-origin: border-box; background-size: {width}px {height}px; "
+            f"background-position: {mx - x}px {my - y}px; }}")
 RESULTS_WIDTH = 450
 BODY_HEIGHT = 440
 # The pane follows the selection after a short pause, so holding an arrow key
@@ -248,6 +274,7 @@ class Palette(Gtk.ApplicationWindow):
 
         x = area.x + max(0, (area.width - width) // 2)
         y = area.y + max(0, int(area.height * 0.16))
+        self._wear_glass((area.x, area.y, area.width, area.height), x, y)
 
         # Move and focus in one go. Launched from a keybinding there is no
         # startup timestamp to present with, so mutter logs "_NET_ACTIVE_WINDOW
@@ -268,11 +295,28 @@ class Palette(Gtk.ApplicationWindow):
     def _load_css(self):
         provider = Gtk.CssProvider()
         provider.load_from_path(str(HERE / "style.css"))
+        self._glass = Gtk.CssProvider()
+        self._glass_css = ""
         display = Gdk.Display.get_default()
         if display:
             Gtk.StyleContext.add_provider_for_display(
                 display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
             )
+            # One step above the sheet, so the picture lies on the panel's own colour.
+            Gtk.StyleContext.add_provider_for_display(
+                display, self._glass, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1
+            )
+
+    def _wear_glass(self, monitor, x, y):
+        picture = shell_glass_picture()
+        css = glass_css(picture, monitor, x, y) if picture else ""
+        if css == self._glass_css:
+            return
+        self._glass_css = css
+        try:
+            self._glass.load_from_data(css, -1)     # GTK 4.12 and later take the length
+        except TypeError:
+            self._glass.load_from_data(css.encode())
 
     def _build(self):
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)

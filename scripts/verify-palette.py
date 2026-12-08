@@ -101,6 +101,16 @@ def inner(sandbox, check):
     little.fill(0x2fb37dff)
     little.savev(str(small), "png", [], [])
 
+    # The shell's glass picture, as windowGlass.js leaves it: a smooth ramp, so a picture out of
+    # line by a few pixels shows as the wrong colour.
+    from PIL import Image
+    glass_dir = home / ".cache" / "adaptive-desktop"
+    glass_dir.mkdir(parents=True, exist_ok=True)
+    glass_picture = glass_dir / "glass-shell-verify.png"
+    ramp = Image.new("RGB", (640, 450))
+    ramp.putdata([(x * 255 // 639, y * 255 // 449, 96) for y in range(450) for x in range(640)])
+    ramp.save(glass_picture)
+
     calls = sandbox / "stand-in-calls.jsonl"
     calls.write_text("")
     stand_ins = subprocess.Popen([sys.executable, "-c", STAND_INS, str(calls)],
@@ -208,9 +218,41 @@ def inner(sandbox, check):
         app.quit()
         return GLib.SOURCE_REMOVE
 
+    def glass_checks(window):
+        import tempfile
+        with tempfile.TemporaryDirectory() as empty:
+            check(palette.shell_glass_picture(Path(empty)) is None, "glass: no picture, no glass")
+        check(palette.shell_glass_picture(glass_dir) == glass_picture, "glass: the palette finds the shell's picture")
+        css = window._glass_css
+        xid = window.get_surface().get_xid()
+        geometry = subprocess.run(["xdotool", "getwindowgeometry", "--shell", str(xid)],
+                                  capture_output=True, text=True, timeout=10).stdout
+        where = dict(line.split("=", 1) for line in geometry.split() if "=" in line)
+        wx, wy = int(where.get("X", -1)), int(where.get("Y", -1))
+        check(glass_picture.as_uri() in css and f"background-position: {-wx}px {-wy}px;" in css
+              and "background-size: 1280px 900px;" in css,
+              f"glass: the palette wears it lined up with where it is on the screen ({wx}, {wy}: {css[-120:]})")
+        shot = sandbox / "palette-glass.png"
+        subprocess.run(["import", "-window", "root", str(shot)], capture_output=True, timeout=20)
+        screen = Image.open(shot).convert("RGB")
+        width = window.get_width()
+        off = []
+        # In the band above the query field, where nothing but the panel is drawn.
+        for px, py in ((wx + 8, wy + 12), (wx + width // 3, wy + 6), (wx + width // 2, wy + 9), (wx + width - 10, wy + 12)):
+            want = ramp.getpixel((min(639, px // 2), min(449, py // 2)))
+            got = screen.getpixel((px, py))
+            if max(abs(a - b) for a, b in zip(want, got)) > 8:
+                off.append(((px, py), want, got))
+        check(not off, f"glass: on the screen the palette shows the picture where it is ({off})")
+        if shots is not None:
+            shots.mkdir(parents=True, exist_ok=True)
+            screen.crop((max(0, wx - 40), max(0, wy - 40), min(screen.width, wx + width + 40),
+                         min(screen.height, wy + window.get_height() + 40))).save(shots / "palette-glass.png")
+
     def run_checks():
         window = state["window"]
         check(window is not None and window.is_visible(), "the palette window opens")
+        glass_checks(window)
 
         ask("")
         check("Open Files" in titles("Actions") and "Alpha" in titles("Projects"),
