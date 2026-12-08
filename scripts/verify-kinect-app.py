@@ -107,7 +107,7 @@ def main():
                               stderr=subprocess.DEVNULL, start_new_session=True)
         time.sleep(1.0)
     server = start_server()
-    for _ in range(80):
+    for _ in range(300):        # 30 s: a machine busy with other checks starts it slowly
         if get("/api/state"):
             break
         time.sleep(0.1)

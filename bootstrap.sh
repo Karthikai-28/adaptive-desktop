@@ -233,6 +233,8 @@ PACKAGES=(
     gir1.2-gstreamer-1.0 gir1.2-gst-plugins-base-1.0
     # Cast's TV remote (libsoup 2.4 where the release has it, else 3.0)
     "?gir1.2-soup-2.4" "?gir1.2-soup-3.0"
+    # the Kinect app's and Mario's windows (WebKitGTK 4.0 on 22.04, 4.1 from 24.04)
+    "gir1.2-webkit2-4.0|gir1.2-webkit2-4.1"
     # the shell's USB menu (26.04's desktop no longer brings it)
     gir1.2-gudev-1.0
     gstreamer1.0-plugins-base gstreamer1.0-plugins-good "gstreamer1.0-pulseaudio|gstreamer1.0-pipewire"

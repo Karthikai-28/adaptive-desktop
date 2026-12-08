@@ -26,7 +26,13 @@ import gi
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
-gi.require_version("WebKit2", "4.0")
+# WebKitGTK 4.0 as on 22.04; 24.04 on ships only 4.1 (the same API here).
+for _v in ("4.0", "4.1"):
+    try:
+        gi.require_version("WebKit2", _v)
+        break
+    except ValueError:
+        continue
 from gi.repository import Gdk, Gio, GLib, Gtk, WebKit2  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
