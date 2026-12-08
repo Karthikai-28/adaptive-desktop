@@ -152,6 +152,8 @@ status_terminal() {
     [ -f "$HOME/.config/karthi-shell/terminator-modern.conf" ] || { echo "KTERM is not installed"; return; }
     cmp -s "$REPO/terminal/launcher.py" "$HOME/.local/bin/kterm-terminal" || echo "terminal routes need updating"
     grep -qx 'Name=Terminal' "$APPS/kterm-terminal.desktop" 2>/dev/null || echo "terminal name needs updating"
+    # The HUD's check line (terminal/last-check.zsh, loaded from modern.zsh).
+    cmp -s "$REPO/terminal/last-check.zsh" "$HOME/.config/karthi-shell/last-check.zsh" || echo "the HUD's check hook needs updating"
 }
 
 install_terminal() {

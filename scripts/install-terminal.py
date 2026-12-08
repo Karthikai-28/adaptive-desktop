@@ -60,6 +60,16 @@ def terminator_profile(text, tokens):
     return text
 
 
+LAST_CHECK_LINE = ('[[ -r "${XDG_CONFIG_HOME:-$HOME/.config}/karthi-shell/last-check.zsh" ]] && '
+                   'source "${XDG_CONFIG_HOME:-$HOME/.config}/karthi-shell/last-check.zsh"  # adaptive-desktop: HUD check line')
+
+
+def with_last_check(text):
+    """modern.zsh with the one line that loads the HUD's check hook, once."""
+    lines = [line for line in text.splitlines() if "# adaptive-desktop: HUD check line" not in line]
+    return "\n".join(lines).rstrip("\n") + "\n" + LAST_CHECK_LINE + "\n"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apply", action="store_true")
@@ -98,7 +108,12 @@ def main():
     for name in ("starship-rich.toml", "starship-compact.toml", "modern.zsh"):
         kterm_file = CONFIG / "karthi-shell" / name
         if kterm_file.is_file():
-            write(kterm_file, recolour(kterm_file.read_text(), tokens))
+            text = recolour(kterm_file.read_text(), tokens)
+            if name == "modern.zsh":
+                text = with_last_check(text)
+            write(kterm_file, text)
+    # The HUD's check line: terminal/last-check.zsh, sourced from modern.zsh.
+    write(CONFIG / "karthi-shell" / "last-check.zsh", (REPO / "terminal/last-check.zsh").read_text())
 
     desktop = f'''[Desktop Entry]
 Version=1.0
