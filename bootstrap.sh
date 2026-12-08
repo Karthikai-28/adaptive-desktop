@@ -44,6 +44,9 @@ STATE="$HOME/.local/state/adaptive-desktop/bootstrap"
 STATE_DIR="$HOME/.local/state/adaptive-desktop"
 LOG="$HOME/.local/state/adaptive-desktop/bootstrap.log"
 UUID="adaptive-shell@local"
+# The node stage and others link tools into ~/.local/bin, which Ubuntu puts on
+# PATH only at a login after it exists: a first install would not find them.
+case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$HOME/.local/bin:$PATH" ;; esac
 HOOK="$HOME/.config/autostart/adaptive-first-login.desktop"
 LINK_DIR="$HOME/.config/adaptive-desktop/link"
 
@@ -511,7 +514,10 @@ stage_verify() {
     if "$S/verify-all.sh" >"$STATE_DIR/verify-all.log" 2>&1; then
         note "every check passed ($(grep -c '^   passed' "$STATE_DIR/verify-all.log") steps)"
     else
-        grep -B1 '^   FAILED' "$STATE_DIR/verify-all.log" | grep '^== ' | sed 's/^== /   FAILED: /'
+        # verify-all ends with "N check(s) failed:" and their names. (Stages
+        # run under set -e: a grep that finds nothing must not end this one.)
+        sed -n '/check(s) failed:$/,$p' "$STATE_DIR/verify-all.log" | tail -n +2 |
+            sed 's/^ */   FAILED: /' || true
         warn "checks failed; the full output is in $STATE_DIR/verify-all.log"
         problems=$((problems + 1))
     fi
