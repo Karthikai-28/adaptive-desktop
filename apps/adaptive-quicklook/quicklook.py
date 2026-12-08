@@ -194,8 +194,15 @@ def shelf_available():
 
 def put_on_shelf(uris):
     bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+    def done(connection, result):
+        try:
+            connection.call_finish(result)
+        except GLib.Error as error:
+            print(f"adaptive-quicklook: Put on Shelf: {error.message}", file=sys.stderr)
+
+    # A reply handler keeps the call (and its connection) until it is answered.
     bus.call(SHELF_NAME, SHELF_PATH, "org.adaptive.Shelf", "AddUris",
-             GLib.Variant("(as)", (list(uris),)), None, Gio.DBusCallFlags.NONE, 3000, None, None, None)
+             GLib.Variant("(as)", (list(uris),)), None, Gio.DBusCallFlags.NONE, 3000, None, done)
 
 
 class Preview(Gtk.Window):

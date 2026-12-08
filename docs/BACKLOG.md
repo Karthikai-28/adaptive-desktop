@@ -1577,10 +1577,22 @@ on the desktop (Home stays a layer on Super+H), live blur, boot/GDM themes, soun
   `./` removed). Checks: `verify-palette.py` (pane contents, fixed width with long names and big
   pictures, the three keys against stand-in services), `verify-feature-logic.py` (reading rules).
 
+- ✅ Shelf (`apps/adaptive-shelf/`, `docs/SHELF.md`): a drag from another app that reaches the island
+  opens the Shelf under it (`shelfDrop.js` watches Main.xdndHandler; GNOME 42's shell cannot take the
+  drop itself); drop files, words or pictures; drag tiles out one at a time or all with the header
+  handle. Also Files ▸ Put on Shelf, palette and Quick Look Ctrl+Shift+S, Super+Ctrl+S. Files are only
+  referenced (a drop is always a copy, never a move); its own notes and pictures are the only files it
+  deletes. Survives restarts. Right-click: Open, Quick Look, Show in Files, Copy path, Send to phone,
+  Play on the TV, Zip into Downloads. Checks: `verify-shelf.py` (rules; the real Shelf on Xvfb with a
+  real XDND drag in and out between apps), `verify-shelf-nested.sh` (the shell half). Installed here;
+  shown live through D-Bus (centred under the top bar, Hide hides it).
+
 ### Still to do
 
 - 🔬 Live: Space in the real Files on this desktop, arrows across a folder of mixed files, a long video.
 - 🔬 Live: Alt+Space on this desktop, previews of real files, Ctrl+Y into Quick Look, Alt+Enter into Files.
+- 🔬 Live (after a shell restart, which loads `shelfDrop.js`): drag a file from Files to the island,
+  drop it on the Shelf, drag it into another app; Super+Ctrl+S; Files ▸ Put on Shelf.
 
 ## Immediate next work
 

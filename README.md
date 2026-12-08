@@ -168,6 +168,11 @@ Super+Alt+N takes a quick note, Super+Return drops a terminal from the top of
 the screen, Super+Shift+S annotates a screenshot. See Milestones 15 and 16 in
 `docs/BACKLOG.md`.
 
+Space in Files shows the selected file in Quick Look. Drag a file up to the
+clock in the middle of the top bar and the Shelf opens under it: put the file
+down there and drag it out where it is needed (Super+Ctrl+S opens it; Files ▸
+Put on Shelf too). `docs/SHELF.md`.
+
 ## Verification
 
 Everything that needs no physical machine, in one run:

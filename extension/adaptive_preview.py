@@ -470,12 +470,44 @@ class AdaptivePreviewExtension(GObject.GObject, Nautilus.MenuProvider, Nautilus.
                     cast = self._cast_item(local)
                     if cast:
                         items.insert(0, cast)
+                    shelf = self._shelf_item(local)
+                    if shelf:
+                        items.insert(0, shelf)
                     return items
 
         except Exception:
             _log_exception("get_file_items failed")
 
         return []
+
+    def _shelf_item(self, files):
+        """Put on Shelf: the files go under the island (apps/adaptive-shelf), to be
+        dragged out where they are needed. Offered only with the Shelf installed;
+        the call is asynchronous, so Files never waits for it."""
+        service = os.path.join(GLib.get_user_data_dir(), "dbus-1", "services", "org.adaptive.Shelf.service")
+        if not os.path.exists(service):
+            return None
+        uris = [info.get_uri() for info in files]
+        item = Nautilus.MenuItem(name="AdaptiveShelf::put", label="Put on Shelf",
+                                 tip="Keep them under the island for a moment")
+
+        def done(connection, result):
+            try:
+                connection.call_finish(result)
+            except GLib.Error:
+                _log_exception("Put on Shelf failed")
+
+        def put(_item):
+            # With a reply handler the call holds the connection until it is
+            # answered; without one an unanswered call can be dropped with it.
+            try:
+                bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+                bus.call("org.adaptive.Shelf", "/org/adaptive/Shelf", "org.adaptive.Shelf", "AddUris",
+                         GLib.Variant("(as)", (uris,)), None, Gio.DBusCallFlags.NONE, 5000, None, done)
+            except GLib.Error:
+                _log_exception("Put on Shelf failed")
+        item.connect("activate", put)
+        return item
 
     def _cast_item(self, files):
         """Play on the TV: one video, song or photo, played by the TV itself

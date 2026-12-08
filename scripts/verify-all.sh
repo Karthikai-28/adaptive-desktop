@@ -143,17 +143,19 @@ PY
 step "Files inspector: every method the controller calls is defined" quiet inspector_static
 step "Files icons match their generator (scripts/build-file-icons.py)" quiet python3 "$REPO/scripts/build-file-icons.py" --check
 step "Quick Look: what each file is, Markdown, sizes, keys" quiet python3 "$REPO/scripts/verify-quicklook.py" --pure
+step "Shelf: what goes on, what survives, what is never deleted, Zip" quiet python3 "$REPO/scripts/verify-shelf.py" --pure
 
 if [ "$QUICK" = 0 ]; then
     step "Fingerprint enrollment window (virtual display, fixture reader)" quiet xvfb-run -a /usr/bin/python3 "$REPO/scripts/verify-fingerprint-ui.py"
     step "Command palette window (virtual display)" quiet python3 "$REPO/scripts/verify-palette.py"
     step "Annotate window (virtual display)" quiet python3 "$REPO/scripts/verify-annotate.py"
-    step "Extension in a real GNOME Shell (nested, sandboxed)" quiet "$REPO/scripts/verify-shell-nested.sh" --extra "$REPO/scripts/verify-desk-nested.sh" --extra "$REPO/scripts/verify-screen-text-nested.sh" --extra "$REPO/scripts/verify-ros-nested.sh" --extra "$REPO/scripts/verify-window-glass-nested.sh" --extra "$REPO/scripts/verify-air-nested.sh"
+    step "Extension in a real GNOME Shell (nested, sandboxed)" quiet "$REPO/scripts/verify-shell-nested.sh" --extra "$REPO/scripts/verify-desk-nested.sh" --extra "$REPO/scripts/verify-screen-text-nested.sh" --extra "$REPO/scripts/verify-ros-nested.sh" --extra "$REPO/scripts/verify-window-glass-nested.sh" --extra "$REPO/scripts/verify-air-nested.sh" --extra "$REPO/scripts/verify-shelf-nested.sh"
     step "ROS 2 panel helper against real nodes (private domain; skips without ROS 2)" quiet python3 "$REPO/scripts/verify-ros-panel.py"
     step "ROS 2 New package: every template created, built and run (skips without ROS 2)" quiet python3 "$REPO/scripts/verify-ros-package-create.py"
     step "Files with the inspector (the Nautilus fork, sandboxed)" quiet python3 "$REPO/scripts/verify-files-inspector.py"
     step "Quick Look: every kind of file, keys, D-Bus activation (virtual display, private bus)" quiet python3 "$REPO/scripts/verify-quicklook.py"
     step "Quick Look from Files: Space, arrows, Space again (the Nautilus fork, sandboxed)" quiet python3 "$REPO/scripts/verify-quicklook-files.py"
+    step "Shelf: D-Bus, peeks, drags in and out, Files' Put on Shelf (virtual display, private bus)" quiet python3 "$REPO/scripts/verify-shelf.py"
     step "Adaptive Link: the daemon against a phone and three intruders" quiet python3 "$REPO/scripts/verify-link.py"
     step "Adaptive Link: the Android app on a device (skips with none attached)" quiet python3 "$REPO/scripts/verify-link-android.py"
     step "Kinect 3D scanning: snapshots, held turns, failures, units, cancel (synthetic depth)" quiet "$REPO/.local/air-venv/bin/python" "$REPO/scripts/verify-kinect-scan.py"
