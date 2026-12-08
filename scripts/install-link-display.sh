@@ -19,13 +19,16 @@ CONF_OPTS=/etc/modprobe.d/adaptive-link-display.conf
 if [ "${1:-}" = "--remove" ]; then
     sudo rm -f /etc/modules-load.d/adaptive-link-display.conf /etc/modprobe.d/adaptive-link-display.conf
     sudo modprobe -r evdi 2>/dev/null || true
-    echo "The phone's display is removed. (The evdi package itself is left: sudo apt remove evdi-dkms libevdi0)"
+    echo "The phone's display is removed. (The evdi package itself is left: sudo apt remove evdi-dkms libevdi0 or libevdi1)"
     exit 0
 fi
 
 if ! modinfo evdi >/dev/null 2>&1 || ! ldconfig -p | grep -q libevdi; then
     echo "Installing evdi..."
-    sudo apt-get install -y evdi-dkms libevdi0
+    # The library is libevdi0 on 22.04 and libevdi1 from 24.04 on.
+    lib=libevdi0
+    apt-cache show --no-all-versions libevdi1 2>/dev/null | grep -q '^Package:' && lib=libevdi1
+    sudo apt-get install -y evdi-dkms "$lib"
 fi
 
 echo "evdi" | sudo tee "$CONF_LOAD" >/dev/null
