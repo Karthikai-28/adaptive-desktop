@@ -69,7 +69,7 @@ CAST_MEDIA = (".mp4", ".mkv", ".webm", ".mov", ".avi", ".mp3", ".flac", ".m4a", 
               ".jpg", ".jpeg", ".png", ".gif", ".webp")
 
 MODE_WORDS = ("snip", "todo", "git", "time", "grep", "kill", "ssh", "branch", "timer", "keys", "new", "ros", "phone",
-              "cast")
+              "cast", "mode")
 _MODE = re.compile(r"^\s*(" + "|".join(MODE_WORDS) + r")(?:\s+(.*))?$", re.I | re.S)
 
 
@@ -605,6 +605,44 @@ def timer_rows(rest):
     return [row(f"Start a {length} timer" + (f": {label}" if label else ""),
                 "A notification when it is up", "Timer", "alarm-symbolic", "Start",
                 ("timer", seconds, label), 300)]
+
+
+# ------------------------------------------------------------------- modes
+
+MODE_ICONS = {"deep-work": "weather-clear-night-symbolic", "dev": "utilities-terminal-symbolic",
+              "meeting": "camera-web-symbolic", "present": "video-display-symbolic", "play": "input-gaming-symbolic"}
+
+
+def desk_mode_rows(rest, state):
+    """The shell's Modes (Super+Alt+1-5): pick one, or end the one on.
+
+    state is org.adaptive.Shell.Modes(): {"active": {...} | None, "modes": [...]},
+    or None when the shell is not there. Each row's action is ("shell-run", "mode-<id>").
+    """
+    if not state or not state.get("modes"):
+        return [row("Modes are not available", "The Adaptive shell is not running", "Modes", "dialog-information-symbolic")]
+    words = _fold(rest).lower()
+    active = (state.get("active") or {}).get("id")
+    rows = []
+    if active and (not words or "off" in words or "end" in words or "stop" in words):
+        name = state["active"].get("name") or active
+        rows.append(row(f"End {name}", "Everything it changed goes back", "Modes", "process-stop-symbolic",
+                        "End", ("shell-run", "mode-off"), 320))
+    for mode in state["modes"]:
+        name = mode.get("name") or mode.get("id", "")
+        if words in ("off", "end", "stop"):
+            break
+        if words and not (name.lower().startswith(words) or mode.get("id", "").startswith(words.replace(" ", "-"))):
+            continue
+        on = mode.get("id") == active
+        minutes = mode.get("minutes") or 0
+        length = f"{minutes} min" if minutes and minutes < 120 else (extras.format_duration(minutes * 60) if minutes else "until you end it")
+        key = f"Super+Alt+{mode['key']}  ·  " if mode.get("key") else ""
+        rows.append(row(name + (" (on)" if on else ""), f"{key}{mode.get('summary', '')}  ·  {length}", "Modes",
+                        MODE_ICONS.get(mode.get("id"), "preferences-system-symbolic"), "End" if on else "Switch on",
+                        ("shell-run", f"mode-{mode['id']}"), 310 - len(rows)))
+    return rows or [row("No mode by that name", "mode deep · mode dev · mode meeting · mode present · mode play",
+                        "Modes", "dialog-information-symbolic")]
 
 
 def timer_argv(seconds, label, now=None):

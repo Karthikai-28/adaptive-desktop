@@ -940,6 +940,8 @@ class Palette(Gtk.ApplicationWindow):
             rows = M.branch_rows(rest, root, branches, current)
         elif mode == "timer":
             rows = M.timer_rows(rest)
+        elif mode == "mode":
+            rows = M.desk_mode_rows(rest, P.shell_json("Modes"))
         elif mode == "keys":
             rows = M.shortcut_rows(rest, self._shortcuts())
         elif mode == "new":
@@ -1021,6 +1023,8 @@ class Palette(Gtk.ApplicationWindow):
             M.delete_snippet(spec[1])
         elif kind == "timer":
             subprocess.Popen(M.timer_argv(spec[1], spec[2]), start_new_session=True)
+        elif kind == "shell-run":
+            P.shell_call("Run", "(s)", (spec[1],))
 
     def _run_notify(self, title, argv, cwd=None):
         subprocess.Popen([str(REPO / "scripts" / "adaptive-run-notify.py"), title, "--", *argv],
@@ -1221,6 +1225,7 @@ class Palette(Gtk.ApplicationWindow):
             ("Projects & Workspaces", "projects", "project workspace focus"),
             ("Search & Commands", "search", "shortcut keybinding index plocate palette"),
             ("Updates & Recovery", "system", "update session recovery ubuntu verification lid"),
+            ("Modes", "modes", "mode deep work dev meeting present play hud focus"),
         ]
         for title, section, keywords in adaptive:
             score = score_match(query, title, "settings", keywords)

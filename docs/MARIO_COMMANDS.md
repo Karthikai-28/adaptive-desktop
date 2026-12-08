@@ -101,6 +101,8 @@ http://127.0.0.1:8791/commands, and "What can I say?" opens it.
 | --- | --- |
 | Take a screenshot | Select an area, mark it up, copy or save it. |
 | Do not disturb on / Turn off do not disturb | Notification banners off or on. |
+| Meeting mode / Deep work mode / Play mode | One of the five modes (Super+Alt+1-5); everything it changes comes back. |
+| End the mode / Normal mode | Ends the mode on and puts everything back. |
 | Search for weather in Bengaluru | A web search in the browser. |
 | Go to github.com | Any address. |
 | Add a task: call the plumber / Take a note: … | Into Mario's task list or notes. |

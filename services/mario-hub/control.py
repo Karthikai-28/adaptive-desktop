@@ -10,6 +10,7 @@ The outside world comes in as two functions, so the checks can stand in for it:
     http(method, url, body=None, timeout=5) -> parsed JSON, bytes, or None
 """
 
+import ast
 import difflib
 import json
 import os
@@ -568,6 +569,38 @@ class Control:
     def _shell_run(self, action):
         code, out = self.sh(SHELL + ["-m", "org.adaptive.Shell.Run", action])
         return code == 0 and "true" in out
+
+    # ---------------------------------------------------------------- modes
+    def _modes(self):
+        code, out = self.sh(SHELL + ["-m", "org.adaptive.Shell.Modes"])
+        if code != 0:
+            return None
+        try:
+            return json.loads(ast.literal_eval(out.strip())[0])
+        except (ValueError, SyntaxError, IndexError, TypeError):
+            return None
+
+    def do_mode_on(self, mode):
+        state = self._modes()
+        if not state:
+            return self.said("Modes need the Adaptive shell, and it isn't answering.", ok=False)
+        names = {m["id"]: m["name"] for m in state.get("modes", [])}
+        if mode not in names:
+            return self.said("I don't know that mode.", ok=False)
+        if (state.get("active") or {}).get("id") == mode:
+            return self.said(f"{names[mode]} is already on.")
+        # Run toggles: only ever asked for a mode that is not on.
+        if not self._shell_run(f"mode-{mode}"):
+            return self.said(f"I couldn't switch {names[mode]} on.", ok=False)
+        return self.said(f"{names[mode]} is on.")
+
+    def do_mode_off(self):
+        state = self._modes()
+        active = (state or {}).get("active")
+        if not active:
+            return self.said("No mode is on.")
+        self._shell_run("mode-off")
+        return self.said(f"{active['name']} is off. Everything is back as it was.")
 
     def do_desk_next(self):
         self._shell_run("workspace-right")

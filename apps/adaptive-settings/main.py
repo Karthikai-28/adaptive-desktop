@@ -3,7 +3,7 @@
 
 Settings is gnome-control-center under the Adaptive skin (docs/BACKLOG.md,
 Milestone 8). What it cannot hold are the parts that only exist in Adaptive
-Desktop, so they live here, in three sections:
+Desktop, so they live here, in four sections:
 
   Projects & Workspaces   the project registry, each project's workspace and
                           focus profile, and how many workspaces there are
@@ -11,11 +11,13 @@ Desktop, so they live here, in three sections:
                           palette searches, and the overview's project search
   Updates & Recovery      this checkout's updates, Ubuntu's, the session, the
                           way back to Ubuntu, and the live verification record
+  Modes                   what each of the five modes changes and how long it
+                          lasts (Super+Alt+1-5; docs/MODES.md)
 
 Like the Shade, it reimplements nothing: every control is a view onto a
 backend that already exists (see backend.py), and every change applies at once.
 
-    main.py [--section projects|search|system]
+    main.py [--section projects|search|system|modes]
 """
 
 import json
@@ -44,6 +46,7 @@ SECTIONS = [
     ("projects", "Projects & Workspaces"),
     ("search", "Search & Commands"),
     ("system", "Updates & Recovery"),
+    ("modes", "Modes"),
 ]
 
 WORKSPACE_SLOTS = 9
@@ -199,6 +202,7 @@ class SettingsWindow(Gtk.ApplicationWindow):
             "projects": self._projects_page,
             "search": self._search_page,
             "system": self._system_page,
+            "modes": self._modes_page,
         }
         for name, title in SECTIONS:
             self.stack.add_titled(self._page(title, builders[name]()), name, title)
@@ -216,6 +220,103 @@ class SettingsWindow(Gtk.ApplicationWindow):
         self._refresh_repo()
         self._refresh_session()
         self._refresh_verification()
+
+    # ---------------------------------------------------------------- modes
+
+    def _shell_modes(self):
+        """The shell's modes as it uses them, or None when it does not answer."""
+        try:
+            bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+            reply = bus.call_sync("org.gnome.Shell", "/org/adaptive/Shell", "org.adaptive.Shell", "Modes",
+                                  None, None, Gio.DBusCallFlags.NO_AUTO_START, DBUS_TIMEOUT_MS, None)
+            return json.loads(reply.unpack()[0]).get("modes") or None
+        except (GLib.Error, ValueError, AttributeError):
+            return None
+
+    def _modes_page(self):
+        intro = Card("Modes", "Super+Alt+1 to 5, the Control Center, the palette (mode …) or "
+                              "\u201cMario, meeting mode\u201d. Ending a mode puts back everything it changed; "
+                              "a setting you change yourself meanwhile stays as you left it. "
+                              "Changes here apply the next time a mode is switched on.")
+        intro.row("Back to how they shipped", "", button("Reset all", self._modes_reset_all))
+        self._modes_intro = intro
+        self._modes_cards = []
+        return [intro] + self._build_mode_cards()
+
+    def _build_mode_cards(self):
+        modes = self._shell_modes()
+        if not modes:
+            card = Card("Modes need the Adaptive shell", "It is not answering, so the modes cannot be read. "
+                                                         "Log in to the Adaptive session and open this again.")
+            self._modes_cards = [card]
+            return [card]
+        cards = []
+        for mode in modes:
+            card = Card(f"{mode['name']}  ·  Super+Alt+{mode.get('key', '')}", B.describe_mode(mode))
+            card.mode = mode
+            self._fill_mode_card(card, mode)
+            cards.append(card)
+        self._modes_cards = cards
+        return cards
+
+    def _fill_mode_card(self, card, mode):
+        values, labels = B.length_choices(mode.get("minutes") or 0)
+        length = dropdown(labels, values.index(int(mode.get("minutes") or 0)))
+        length.connect("notify::selected", lambda w, _p, m=mode, v=values: self._mode_change(m, {"minutes": v[w.get_selected()]}))
+        card.row("How long", "", length)
+        meeting = Gtk.Switch(active=bool(mode.get("endBeforeMeeting")), valign=Gtk.Align.CENTER)
+        meeting.set_sensitive(bool(mode.get("minutes")))
+        card.meeting = meeting
+        meeting.connect("notify::active", lambda w, _p, m=mode: self._mode_change(m, {"endBeforeMeeting": w.get_active()}))
+        card.row("Ends two minutes before the next meeting", "From Mario's calendar", meeting)
+        titles = {"dnd": "Notifications", "power": "Power profile", "hud": "HUD"}
+        hints = {"dnd": "Held: banners wait; urgent ones still come", "power": "Held only while the mode is on",
+                 "hud": "Load, git, last check (Super+Alt+D)"}
+        levers = mode.get("levers") or {}
+        for lever, choices in B.MODE_CHOICES.items():
+            widget = dropdown([label for label, _v in choices], B.choice_index(lever, levers.get(lever)))
+            widget.connect("notify::selected", lambda w, _p, m=mode, l=lever, c=choices:
+                           self._mode_change(m, {"lever": l, "value": c[w.get_selected()][1]}))
+            card.row(titles[lever], hints[lever], widget)
+        for lever, on_value, title, hint in B.MODE_SWITCHES:
+            switch = Gtk.Switch(active=levers.get(lever) == on_value, valign=Gtk.Align.CENTER)
+            switch.connect("notify::active", lambda w, _p, m=mode, l=lever, v=on_value:
+                           self._mode_change(m, {"lever": l, "value": v if w.get_active() else None}))
+            card.row(title, hint, switch)
+        resume = Gtk.Switch(active="resume-project" in (mode.get("actions") or []), valign=Gtk.Align.CENTER)
+        resume.connect("notify::active", lambda w, _p, m=mode: self._mode_change(m, {"resume": w.get_active()}))
+        card.row("Bring back the parked project", "Reopens what you parked from the project menu", resume)
+        card.row("", "", button("Reset this mode", lambda m=mode: self._mode_reset(m["id"])))
+
+    def _mode_change(self, mode, change):
+        config = B.mode_edit(B.load_modes_config(), mode, change)
+        B.save_modes_config(config)
+        # Keep the dict the rows hold in step, so the next change builds on this one.
+        entry = next(m for m in config["modes"] if m["id"] == mode["id"])
+        mode.update({k: entry[k] for k in ("minutes", "endBeforeMeeting", "levers", "actions")})
+        for card in self._modes_cards:
+            if getattr(card, "mode", None) is mode:
+                card.set_subtitle(B.describe_mode(mode))
+                # Only a mode with a length can end before a meeting.
+                card.meeting.set_sensitive(bool(mode.get("minutes")))
+        self.notify(f"{mode['name']}: used the next time it is switched on")
+
+    def _mode_reset(self, mode_id):
+        B.save_modes_config(B.mode_reset(B.load_modes_config(), mode_id))
+        self._rebuild_modes()
+        self.notify("Back to how it shipped")
+
+    def _modes_reset_all(self):
+        B.save_modes_config(B.mode_reset(B.load_modes_config(), None))
+        self._rebuild_modes()
+        self.notify("Every mode is back to how it shipped")
+
+    def _rebuild_modes(self):
+        page = self._modes_intro.get_parent()
+        for card in self._modes_cards:
+            page.remove(card)
+        for card in self._build_mode_cards():
+            page.append(card)
 
     # ---------------------------------------------------------------- frame
 

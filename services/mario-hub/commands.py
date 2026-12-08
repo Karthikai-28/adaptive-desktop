@@ -77,6 +77,13 @@ def normalise(text):
     return t
 
 
+# Said -> the shell's mode id (docs/MODES.md).
+MODE_NAMES = {"deep work": "deep-work", "focus": "deep-work", "dev": "dev", "developer": "dev", "coding": "dev",
+              "meeting": "meeting", "present": "present", "presentation": "present", "presenting": "present",
+              "play": "play", "gaming": "play", "game": "play"}
+_MODE_WORDS = "|".join(sorted(MODE_NAMES, key=len, reverse=True))
+
+
 def _n(word, default=None):
     n = number(word) if word else None
     return default if n is None else n
@@ -199,6 +206,11 @@ RULES = [
     ("sys.volume", r"(?:turn )?(?:the )?(?:volume|sound) (up|down)|turn (up|down) (?:the )?(?:volume|sound)|(louder|quieter|softer)",
      lambda m: {"step": "up" if (m[1] or m[2] or "") == "up" or m[3] == "louder" else "down"}),
     ("sys.mute", r"(mute|unmute)(?: (?:the )?(?:sound|volume|audio|laptop|computer))?", lambda m: {"mute": m[1] == "mute"}),
+    # -- modes (before "play": "play mode" is a mode, not the music)
+    ("mode.off", r"(?:end|stop|leave|exit|turn off|switch off|cancel)(?: the)?(?: (?:" + _MODE_WORDS + r"))? mode|"
+                 r"(?:back to )?normal mode|no mode", lambda m: {}),
+    ("mode.on", r"(?:(?:switch|turn|go|change)(?: on| over)?(?: to| into)? |start |enter |begin |(?:put me|i'?m going) in(?:to)? )?"
+                r"(?:the )?(" + _MODE_WORDS + r") mode(?: on)?", lambda m: {"mode": MODE_NAMES[m[1]]}),
     ("media", r"(pause|resume)(?: (?:the )?(?:music|song|video|track))?|play(?: (?:the )?(?:music|song|video))?",
      lambda m: {"what": {"pause": "Pause", "resume": "Play"}.get(m[1], "PlayPause")}),
     ("media", r"(?:next|skip)(?: (?:the )?(?:song|track|video))?|skip (?:this|it)", lambda m: {"what": "Next"}),
@@ -332,6 +344,8 @@ CHEATSHEET = [
     ("More", [
         ("Take a screenshot", "sys.screenshot", "Select an area, mark it up, copy or save it."),
         ("Do not disturb on / Turn off do not disturb", "sys.dnd", "Notification banners off or on."),
+        ("Meeting mode / Deep work mode / Play mode", "mode.on", "One of the five modes (Super+Alt+1-5); everything it changes comes back."),
+        ("End the mode / Normal mode", "mode.off", "Ends the mode on and puts everything back."),
         ("Search for weather in Bengaluru", "web.search", "A web search in the browser."),
         ("Go to github.com", "web.open", "Any address."),
         ("Add a task: call the plumber / Take a note: …", None, "Into Mario's task list or notes."),

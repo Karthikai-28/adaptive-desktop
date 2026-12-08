@@ -402,3 +402,117 @@ def projects_from_file():
     except (OSError, ValueError):
         return {}, ""
     return data.get("projects", {}), data.get("active_id") or ""
+
+
+# ------------------------------------------------------------------ modes
+# The five modes are the shell's (shell/.../modesModel.js); what they ship with
+# comes from the shell over D-Bus (org.adaptive.Shell.Modes), so it is written in
+# one place. Settings only writes the edits, ~/.config/adaptive-desktop/modes.json,
+# which the shell reads the next time a mode is switched on.
+
+MODES_FILE = CONFIG_DIR / "modes.json"
+MODE_LENGTHS = [0, 30, 45, 60, 90, 120, 180]
+MODE_CHOICES = {
+    "dnd": [("Leave as it is", None), ("Held (on)", True), ("Shown (off)", False)],
+    "power": [("Leave as it is", None), ("Performance", "performance"), ("Power saver", "power-saver")],
+    "hud": [("Leave as it is", None), ("Shown", True), ("Hidden", False)],
+}
+MODE_SWITCHES = [
+    ("awake", True, "Keep the screen awake", "No dimming, locking or suspend while it is on"),
+    ("dock", "hidden", "Keep the dock down", "It comes up when the pointer reaches the edge"),
+    ("private", True, "Keep the island private", "Names and figures hidden, as while sharing the screen"),
+]
+
+
+def length_label(minutes):
+    if not minutes:
+        return "Until you end it"
+    return f"{minutes} min" if minutes < 120 else f"{minutes // 60} h" + (f" {minutes % 60} min" if minutes % 60 else "")
+
+
+def length_choices(current):
+    """The lengths offered, with the current one in the list even if it is unusual."""
+    values = sorted(set(MODE_LENGTHS) | {int(current or 0)}, key=lambda m: (m != 0, m))
+    return values, [length_label(m) for m in values]
+
+
+def choice_index(lever, value):
+    values = [v for _label, v in MODE_CHOICES[lever]]
+    return values.index(value) if value in values else 0
+
+
+def describe_mode(mode):
+    """'Notifications held · HUD shown · performance · 90 min, ends before a meeting'."""
+    levers = mode.get("levers") or {}
+    parts = []
+    if "dnd" in levers:
+        parts.append("Notifications held" if levers["dnd"] else "Notifications shown")
+    if "hud" in levers:
+        parts.append("HUD shown" if levers["hud"] else "HUD hidden")
+    if levers.get("power"):
+        parts.append(levers["power"].replace("-", " "))
+    if levers.get("awake"):
+        parts.append("stays awake")
+    if levers.get("dock"):
+        parts.append("dock down")
+    if levers.get("private"):
+        parts.append("island private")
+    if "resume-project" in (mode.get("actions") or []):
+        parts.append("parked project back")
+    length = length_label(mode.get("minutes") or 0)
+    if mode.get("minutes") and mode.get("endBeforeMeeting"):
+        length += ", ends before a meeting"
+    return " · ".join(parts + [length]) if parts else f"Changes nothing · {length}"
+
+
+def load_modes_config(path=None):
+    try:
+        data = json.loads((path or MODES_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"modes": []}
+    if not isinstance(data, dict) or not isinstance(data.get("modes"), list):
+        return {"modes": []}
+    return data
+
+
+def mode_edit(config, mode, change):
+    """config with `mode` (as the shell gives it) changed; a new dict, never the old one.
+
+    change: {"minutes": n} | {"endBeforeMeeting": bool} | {"lever": name, "value": v or None}
+            | {"resume": bool}. The whole mode is written, so the file says what it does.
+    """
+    entry = {
+        "id": mode["id"],
+        "minutes": int(mode.get("minutes") or 0),
+        "endBeforeMeeting": bool(mode.get("endBeforeMeeting")),
+        "levers": dict(mode.get("levers") or {}),
+        "actions": list(mode.get("actions") or []),
+    }
+    if "minutes" in change:
+        entry["minutes"] = max(0, min(24 * 60, int(change["minutes"])))
+    if "endBeforeMeeting" in change:
+        entry["endBeforeMeeting"] = bool(change["endBeforeMeeting"])
+    if "lever" in change:
+        if change.get("value") is None:
+            entry["levers"].pop(change["lever"], None)
+        else:
+            entry["levers"][change["lever"]] = change["value"]
+    if "resume" in change:
+        entry["actions"] = [a for a in entry["actions"] if a != "resume-project"] + (["resume-project"] if change["resume"] else [])
+    others = [m for m in (config or {}).get("modes", []) if isinstance(m, dict) and m.get("id") != mode["id"]]
+    return {**(config or {}), "modes": others + [entry]}
+
+
+def mode_reset(config, mode_id):
+    """config without its edits to one mode (None: to every mode)."""
+    if mode_id is None:
+        return {**(config or {}), "modes": []}
+    return {**(config or {}), "modes": [m for m in (config or {}).get("modes", []) if isinstance(m, dict) and m.get("id") != mode_id]}
+
+
+def save_modes_config(config, path=None):
+    path = path or MODES_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
