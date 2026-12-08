@@ -25,7 +25,7 @@ CACHE="$REPO/.local/scrcpy-dl"
 if [ "$(cat "$TARGET/VERSION" 2>/dev/null)" != "$VERSION" ]; then
     mkdir -p "$CACHE"
     archive="$CACHE/$NAME.tar.gz"
-    if ! echo "$SHA256  $archive" | sha256sum -c --status 2>/dev/null; then
+    if ! { [ -f "$archive" ] && echo "$SHA256  $archive" | sha256sum -c --status >/dev/null 2>&1; }; then
         echo "Downloading scrcpy $VERSION"
         curl -fL --retry 3 -o "$archive.part" "https://github.com/Genymobile/scrcpy/releases/download/v$VERSION/$NAME.tar.gz"
         mv "$archive.part" "$archive"
