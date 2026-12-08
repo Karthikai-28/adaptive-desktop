@@ -60,6 +60,13 @@ main() {
 
     if [ -x "$dir/bootstrap.sh" ] && git -C "$dir" rev-parse --git-dir >/dev/null 2>&1; then
         say "Adaptive Desktop is installed in $dir: upgrading it"
+        # The installed bootstrap.sh may be too old to clear git's lock after
+        # an interrupted run, and then could never fast-forward to the version
+        # that does: this script is always the newest, so it does it here.
+        if [ -e "$dir/.git/index.lock" ] && ! pgrep -x git >/dev/null; then
+            say "removing a stale git lock left by an interrupted run"
+            rm -f "$dir/.git/index.lock"
+        fi
         exec "$dir/bootstrap.sh" --upgrade "$@"
     fi
     if [ -e "$dir" ] && [ -n "$(ls -A "$dir" 2>/dev/null)" ]; then
