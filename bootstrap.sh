@@ -76,17 +76,18 @@ RESTORE=""
 LINK_CLOUD=""
 UPGRADE_FROM=""
 NO_FETCH=0
+PASS_ON=()   # options the upgrade hands to the new version when it carries on
 while [ $# -gt 0 ]; do
     case "$1" in
         --status) MODE=status ;;
         --list) MODE=list ;;
         --finish) MODE=finish ;;
         --first-login) MODE=first-login ;;
-        --redo) REDO=1 ;;
+        --redo) REDO=1; PASS_ON+=(--redo) ;;
         --only) ONLY="${2:-}"; shift ;;
-        --skip) SKIP=",${2:-},"; shift ;;
-        --restore) RESTORE="$(realpath -m "${2:-}")"; shift ;;
-        --link-cloud) LINK_CLOUD="$(realpath -m "${2:-}")"; shift ;;
+        --skip) SKIP=",${2:-},"; PASS_ON+=(--skip "${2:-}"); shift ;;
+        --restore) RESTORE="$(realpath -m "${2:-}")"; PASS_ON+=(--restore "$RESTORE"); shift ;;
+        --link-cloud) LINK_CLOUD="$(realpath -m "${2:-}")"; PASS_ON+=(--link-cloud "$LINK_CLOUD"); shift ;;
         --upgrade) MODE=upgrade ;;
         --upgrade-apply) MODE=upgrade-apply; UPGRADE_FROM="${2:-}"; shift ;;
         --no-fetch) NO_FETCH=1 ;;
@@ -552,7 +553,7 @@ upgrade() {
     fi
     # bash reads a script while it runs it, and the pull may have replaced
     # this one: the new version carries on from here.
-    exec "$REPO/bootstrap.sh" --upgrade-apply "$before"
+    exec "$REPO/bootstrap.sh" --upgrade-apply "$before" "${PASS_ON[@]}"
 }
 
 # Before the stages run: decide which of them the upgrade repeats.
