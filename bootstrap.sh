@@ -246,6 +246,8 @@ PACKAGES=(
     # OpenCV for the system Python: Kinect Motion's scanner and the Kinect checks
     # (the Air and Kinect services have their own in .local/air-venv)
     python3-opencv
+    # the checks: the phone-session check opens a small tkinter window
+    python3-tk
     # Play mode: frame times drawn inside the game (docs/MODES.md); Steam: mangohud %command%
     "?mangohud"
 )
