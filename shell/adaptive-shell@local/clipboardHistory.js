@@ -83,11 +83,16 @@ var ClipboardHistory = class ClipboardHistory {
         });
     }
 
-    _imageEntry(bytes) {
-        const size = bytes.get_size();
+    _imageEntry(copied) {
+        const size = copied.get_size();
         if (!size || size > Util.CLIPBOARD_MAX_IMAGE_BYTES)
             return null;
-        const dimensions = Util.pngSize(bytes.get_data().subarray(0, 24)) || { width: 0, height: 0 };
+        // Keep a copy of our own: the bytes St hands to get_content's callback
+        // are not ours to keep on GNOME 50, and setting them back later made
+        // mutter free them twice (the shell crashed).
+        const data = copied.get_data();
+        const bytes = new GLib.Bytes(data);
+        const dimensions = Util.pngSize(data.subarray(0, 24)) || { width: 0, height: 0 };
         const id = this._nextId++;
         this._images.set(id, bytes);
         return {
