@@ -51,8 +51,11 @@ if [ "${INNER:-0}" = 1 ]; then
         gdbus call --session -d org.gnome.Shell -o /org/adaptive/Shell \
             -m "org.adaptive.Shell.$1" "${@:2}" 2>&1
     }
+    # The shell itself answers these. (The org.gnome.Shell.Extensions name is
+    # the Extensions app, started on demand to pass them on: on a busy GNOME
+    # 46/50 machine it took longer to start than the checks wait.)
     extensions() {
-        gdbus call --session -d org.gnome.Shell.Extensions -o /org/gnome/Shell/Extensions \
+        gdbus call --session -d org.gnome.Shell -o /org/gnome/Shell \
             -m "org.gnome.Shell.Extensions.$1" "${@:2}" 2>&1
     }
     shell_log() { cat "$SANDBOX/shell.log"; }
