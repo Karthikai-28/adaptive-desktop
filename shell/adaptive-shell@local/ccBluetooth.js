@@ -10,6 +10,7 @@ const { Gio, GLib } = imports.gi;
 
 const Me = imports.misc.extensionUtils.getCurrentExtension();
 const CcUtil = Me.imports.ccUtil;
+const Compat = Me.imports.compat;
 const {
     BT_SCAN_S,
     BT_CONNECT_ATTEMPTS,
@@ -34,12 +35,13 @@ var CcBluetooth = class CcBluetooth {
             return;
 
         // The same two steps GNOME's own Bluetooth menu takes.
+        const rfkill = Compat.bluetoothRfkill(bt);
         if (!client.default_adapter_powered) {
-            if (bt._proxy)
-                bt._proxy.BluetoothAirplaneMode = false;
+            if (rfkill)
+                rfkill.BluetoothAirplaneMode = false;
             client.default_adapter_powered = true;
-        } else if (bt._proxy) {
-            bt._proxy.BluetoothAirplaneMode = true;
+        } else if (rfkill) {
+            rfkill.BluetoothAirplaneMode = true;
         } else {
             client.default_adapter_powered = false;
         }

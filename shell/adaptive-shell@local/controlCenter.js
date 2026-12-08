@@ -977,8 +977,7 @@ var ControlCenter = class ControlCenter {
     }
 
     _btClient() {
-        const bt = this._agg && this._agg._bluetooth;
-        return (bt && bt._client) || null;
+        return Compat.bluetoothClient(this._agg && this._agg._bluetooth);
     }
 
     _btDevices() {

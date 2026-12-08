@@ -32,6 +32,7 @@ const MessageTray = imports.ui.messageTray;
 
 const Me = imports.misc.extensionUtils.getCurrentExtension();
 const NotificationOrder = Me.imports.notificationOrder;
+const Compat = Me.imports.compat;
 
 // Groups larger than this collapse to a summary until clicked.
 const COLLAPSE_AFTER = 3;
@@ -191,7 +192,7 @@ var NotificationGroup = GObject.registerClass({
 
         source.connectObject(
             'notify::title', () => this._syncTitle(),
-            'icon-updated', () => this._updateIcon(),
+            Compat.SOURCE_ICON_CHANGED, () => this._updateIcon(),
             this);
     }
 

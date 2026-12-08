@@ -84,7 +84,32 @@ function unmaximize(window) {
         window.unmaximize(Meta.MaximizeFlags.BOTH);
 }
 
+// ------------------------------------------------------------ bluetooth
+
+// GNOME 43 on, the Bluetooth indicator keeps GNOME's own BtClient wrapper as
+// _client, with the GnomeBluetooth.Client inside it and the airplane-mode
+// (rfkill) proxy beside that; on 42 both are the indicator's own.
+function bluetoothClient(indicator) {
+    const client = indicator && indicator._client;
+    if (!client)
+        return null;
+    if (typeof client.get_devices === 'function')
+        return client;
+    const inner = client._client;
+    return inner && typeof inner.get_devices === 'function' ? inner : null;
+}
+
+function bluetoothRfkill(indicator) {
+    if (!indicator)
+        return null;
+    return indicator._proxy || (indicator._client && indicator._client._proxy) || null;
+}
+
 // -------------------------------------------------------- notifications
+
+// A tray source's icon changed: a signal of its own before GNOME 46, the
+// icon property's notify after.
+var SOURCE_ICON_CHANGED = shellMajor >= 46 ? 'notify::icon' : 'icon-updated';
 
 // A message tray source of our own, added to the tray. `onDestroy` runs when
 // GNOME destroys it (the last notification gone), as it did before.
