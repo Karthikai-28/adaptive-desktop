@@ -31,7 +31,7 @@ set -Euo pipefail
 . "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/adaptive-paths.sh"
 REPO="$ADAPTIVE_REPO"
 CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/adaptive-desktop/releases"
-MEMORY_MB="${ADAPTIVE_VM_MEMORY_MB:-4096}"
+MEMORY_MB="${ADAPTIVE_VM_MEMORY_MB:-6144}"   # at 4 GB the desktop's services left gnome-shell to the OOM killer
 CPUS="${ADAPTIVE_VM_CPUS:-4}"
 
 RELEASE="${1:-}"
@@ -189,6 +189,44 @@ run_step() {  # run_step NAME COMMAND-IN-GUEST
     fi
 }
 
+# A long step runs detached in the guest and is followed from here, so a
+# dropped ssh connection (NetworkManager taking over the guest's link during
+# the desktop install, say) does not kill the install: the host reconnects
+# and carries on reading the guest's log from where it stopped.
+run_detached() {  # run_detached NAME COMMAND-IN-GUEST
+    local name="$1" status="" offset=0 part lost=0
+    [ -z "$ONLY" ] || [ "$ONLY" = "$name" ] || return 0
+    say "$name: $2 (detached in the guest)"
+    guest "rm -f ~/.release-run.log ~/.release-run.status
+        setsid nohup bash -c '$2; echo \$? > ~/.release-run.status' \
+            > ~/.release-run.log 2>&1 < /dev/null &" || die "could not start $name in the guest"
+    part="$(mktemp)"
+    while :; do
+        if guest "tail -c +$((offset + 1)) ~/.release-run.log" >"$part" 2>/dev/null; then
+            lost=0
+            cat "$part" | tee -a "$LOG"
+            offset=$((offset + $(wc -c <"$part")))
+            status="$(guest 'cat ~/.release-run.status 2>/dev/null' 2>/dev/null || true)"
+            if [ -n "$status" ]; then
+                guest "tail -c +$((offset + 1)) ~/.release-run.log" 2>/dev/null | tee -a "$LOG"
+                break
+            fi
+        else
+            lost=$((lost + 1))
+            [ "$lost" = 1 ] && say "$name: lost the guest's ssh; reconnecting (the step keeps running there)"
+            if [ "$lost" -ge 60 ]; then status=255; say "$name: the guest stayed unreachable"; break; fi
+        fi
+        sleep 10
+    done
+    rm -f "$part"
+    if [ "$status" = 0 ]; then
+        say "$name: passed"
+    else
+        say "$name: FAILED (exit $status)"
+        failed+=("$name")
+    fi
+}
+
 { echo "===== $(date -Is) Ubuntu $CODENAME guest"; } >>"$LOG"
 guest 'cat /etc/os-release | grep PRETTY; uname -r' | tee -a "$LOG"
 # The one command a person runs (get.sh), from the guest's origin instead of
@@ -196,9 +234,9 @@ guest 'cat /etc/os-release | grep PRETTY; uname -r' | tee -a "$LOG"
 # (gigabytes) and Tailscale (an account) are left out.
 GET='ADAPTIVE_REPO_URL=~/origin.git bash ~/staging/get.sh --skip ollama,tailscale'
 if [ "$INSTALLED" = no ]; then
-    run_step install "$GET"
+    run_detached install "$GET"
 else
-    run_step upgrade "$GET"
+    run_detached upgrade "$GET"
 fi
 # The shell from the code under test, in this release's own gnome-shell.
 run_step shell 'cd ~/staging && gnome-shell --version && scripts/verify-shell-nested.sh'
