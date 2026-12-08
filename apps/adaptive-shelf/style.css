@@ -1,0 +1,126 @@
+/* GENERATED from style.src.css by scripts/build-tokens.py. Edit style.src.css, then run the script.
+   Colours come from tokens/adaptive.tokens.json. */
+/*
+ * Adaptive Shelf - things put down for a moment, under the island.
+ *
+ * A graphite panel with the window's own rounded edge and shadow, one row of
+ * tiles, and the accent only where something is dropped or chosen. Colours,
+ * radii and motion come from tokens/adaptive.tokens.json.
+ */
+
+window.adaptive-shelf,
+window.adaptive-shelf.background {
+    background-color: transparent;
+}
+
+.shelf-panel {
+    margin: 4px 14px 22px 14px;
+    padding: 10px 12px 12px 12px;
+    border-radius: 18px;
+    background-color: #1C1C1E;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.16);
+    color: #F5F5F8;
+    transition: box-shadow 120ms;
+}
+
+/* Something is being dragged over it: the edge says it will take it. */
+window.adaptive-shelf.drop-over .shelf-panel {
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45), 0 0 0 2px #0A84FF;
+}
+
+.shelf-title {
+    font-weight: 700;
+    font-size: 13px;
+}
+
+.shelf-summary {
+    font-size: 11px;
+    color: #A4A4A7;
+    margin-left: 4px;
+}
+
+window.adaptive-shelf .shelf-button {
+    min-width: 26px;
+    min-height: 26px;
+    padding: 0;
+    border-radius: 8px;
+    border: none;
+    background-image: none;
+    background-color: transparent;
+    color: #CACACD;
+    box-shadow: none;
+    transition: background-color 120ms;
+}
+
+window.adaptive-shelf .shelf-button:hover {
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+window.adaptive-shelf .shelf-button.confirm {
+    background-color: #0A84FF;
+    color: #FFFFFF;
+}
+
+.shelf-empty {
+    padding: 26px 0;
+    border-radius: 12px;
+    border: 1px dashed rgba(255, 255, 255, 0.16);
+    color: #A4A4A7;
+    font-size: 12px;
+}
+
+window.adaptive-shelf.drop-over .shelf-empty {
+    border-color: #0A84FF;
+    color: #F5F5F8;
+}
+
+window.adaptive-shelf flowbox,
+window.adaptive-shelf scrolledwindow {
+    background-color: transparent;
+}
+
+.shelf-tile {
+    padding: 8px 4px 6px 4px;
+    border-radius: 12px;
+    background-color: transparent;
+    transition: background-color 120ms;
+}
+
+.shelf-tile:hover {
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+.shelf-tile:selected {
+    background-color: rgba(10, 132, 255, 0.16);
+}
+
+.shelf-tile.just-added {
+    background-color: rgba(10, 132, 255, 0.16);
+}
+
+.shelf-tile.missing {
+    opacity: 0.45;
+}
+
+.shelf-name {
+    font-size: 11px;
+    color: #CACACD;
+}
+
+.shelf-tile:selected .shelf-name {
+    color: #F5F5F8;
+}
+
+.shelf-handle {
+    padding: 5px;
+    border-radius: 8px;
+    color: #CACACD;
+}
+
+.shelf-handle:hover {
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+window.adaptive-shelf .shelf-button:disabled {
+    color: #636365;
+}

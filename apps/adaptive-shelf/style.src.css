@@ -1,0 +1,124 @@
+/*
+ * Adaptive Shelf - things put down for a moment, under the island.
+ *
+ * A graphite panel with the window's own rounded edge and shadow, one row of
+ * tiles, and the accent only where something is dropped or chosen. Colours,
+ * radii and motion come from tokens/adaptive.tokens.json.
+ */
+
+window.adaptive-shelf,
+window.adaptive-shelf.background {
+    background-color: transparent;
+}
+
+.shelf-panel {
+    margin: 4px 14px 22px 14px;
+    padding: 10px 12px 12px 12px;
+    border-radius: $radius.large;
+    background-color: $surface.window;
+    box-shadow: 0 12px 28px $black/45, 0 0 0 1px $line.2;
+    color: $text.primary;
+    transition: box-shadow $motion.feedback;
+}
+
+/* Something is being dragged over it: the edge says it will take it. */
+window.adaptive-shelf.drop-over .shelf-panel {
+    box-shadow: 0 12px 28px $black/45, 0 0 0 2px $accent;
+}
+
+.shelf-title {
+    font-weight: 700;
+    font-size: 13px;
+}
+
+.shelf-summary {
+    font-size: 11px;
+    color: $text.tertiary;
+    margin-left: 4px;
+}
+
+window.adaptive-shelf .shelf-button {
+    min-width: 26px;
+    min-height: 26px;
+    padding: 0;
+    border-radius: $radius.small;
+    border: none;
+    background-image: none;
+    background-color: transparent;
+    color: $text.secondary;
+    box-shadow: none;
+    transition: background-color $motion.feedback;
+}
+
+window.adaptive-shelf .shelf-button:hover {
+    background-color: $fill.2;
+}
+
+window.adaptive-shelf .shelf-button.confirm {
+    background-color: $accent;
+    color: $text.on-accent;
+}
+
+.shelf-empty {
+    padding: 26px 0;
+    border-radius: $radius.medium;
+    border: 1px dashed $line.2;
+    color: $text.tertiary;
+    font-size: 12px;
+}
+
+window.adaptive-shelf.drop-over .shelf-empty {
+    border-color: $accent;
+    color: $text.primary;
+}
+
+window.adaptive-shelf flowbox,
+window.adaptive-shelf scrolledwindow {
+    background-color: transparent;
+}
+
+.shelf-tile {
+    padding: 8px 4px 6px 4px;
+    border-radius: $radius.medium;
+    background-color: transparent;
+    transition: background-color $motion.feedback;
+}
+
+.shelf-tile:hover {
+    background-color: $fill.2;
+}
+
+.shelf-tile:selected {
+    background-color: $accent.tint;
+}
+
+.shelf-tile.just-added {
+    background-color: $accent.tint;
+}
+
+.shelf-tile.missing {
+    opacity: 0.45;
+}
+
+.shelf-name {
+    font-size: 11px;
+    color: $text.secondary;
+}
+
+.shelf-tile:selected .shelf-name {
+    color: $text.primary;
+}
+
+.shelf-handle {
+    padding: 5px;
+    border-radius: $radius.small;
+    color: $text.secondary;
+}
+
+.shelf-handle:hover {
+    background-color: $fill.2;
+}
+
+window.adaptive-shelf .shelf-button:disabled {
+    color: $text.disabled;
+}

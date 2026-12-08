@@ -56,6 +56,7 @@ PARTS=(
     "gestures|Touchpad gesture service|status_gestures|$S/install-gestures.sh"
     "files|Files inspector for the Nautilus fork|status_files|install_files"
     "quicklook|Quick Look: Space in Files shows the file at full size|status_quicklook|$S/install-quicklook.sh"
+    "shelf|Shelf: drag a file to the island and put it down there|status_shelf|$S/install-shelf.sh"
     "wallpaper|Hourly wallpaper rotation|status_unit adaptive-wallpaper.timer|$S/install-wallpaper-rotation.sh"
     "file-index|Fifteen-minute home index for the palette|status_unit adaptive-index.timer|$S/install-file-index.sh"
     "power|Power profile follows the charger (only if you turned it on)|status_power|install_power"
@@ -128,6 +129,11 @@ status_phone() {
 status_quicklook() {
     local state
     state="$("$S/install-quicklook.sh" --status)" || echo "$state"
+}
+
+status_shelf() {
+    local state
+    state="$("$S/install-shelf.sh" --status)" || echo "$state"
 }
 
 status_settings() {
