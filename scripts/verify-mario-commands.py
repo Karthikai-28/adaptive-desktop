@@ -6,6 +6,7 @@
     scripts/verify-mario-commands.py --write   also rewrite docs/MARIO_COMMANDS.md from the code
 """
 
+import json
 import sys
 from pathlib import Path
 
@@ -108,6 +109,15 @@ PHRASES = {
     "skip this": "media",
     "screenshot": "sys.screenshot",
     "silence notifications": "sys.dnd",
+    "meeting mode": "mode.on",
+    "switch to deep work mode": "mode.on",
+    "turn on play mode": "mode.on",
+    "go into presentation mode": "mode.on",
+    "i'm going into meeting mode": "mode.on",
+    "end the mode": "mode.off",
+    "stop meeting mode": "mode.off",
+    "normal mode": "mode.off",
+    "play the music": "media",
     "google best biryani near me": "web.search",
     "what can you do": "help",
     # misheard, or said with an accent: these are what speech recognition writes down
@@ -186,9 +196,18 @@ class World:
         self.ran, self.posted, self.opened = [], [], []
         self.hub, self.kinect, self.webcam_device = hub, kinect, webcam_device
         self.workout_mode, self.program = "idle", None
+        self.desk_mode = None          # the shell's mode on, for Modes()
 
     def sh(self, argv, wait=True, timeout=10):
         self.ran.append(list(argv))
+        if argv[:1] == ["gdbus"] and argv[-1] == "org.adaptive.Shell.Modes":
+            names = {"deep-work": "Deep Work", "dev": "Dev", "meeting": "Meeting", "present": "Present", "play": "Play"}
+            state = {"active": {"id": self.desk_mode, "name": names[self.desk_mode]} if self.desk_mode else None,
+                     "modes": [{"id": k, "name": v} for k, v in names.items()]}
+            return 0, repr((json.dumps(state),)) + "\n"
+        if argv[:1] == ["gdbus"] and argv[-1].startswith("mode-"):
+            self.desk_mode = None if argv[-1] == "mode-off" or argv[-1] == f"mode-{self.desk_mode}" else argv[-1][5:]
+            return 0, "(true,)\n"
         if argv[:1] == ["gdbus"] and "ListWindows" in " ".join(argv):
             return 0, "('[{\"id\": 4, \"appName\": \"Spotify\", \"title\": \"Spotify\"}]',)\n"
         if argv[:1] == ["gdbus"]:
@@ -338,6 +357,18 @@ def check_control():
           and "punches" in r["answer"] and "week 2 of 4" in r["answer"], r)
     r = say(World(hub=False), "start my workout")
     check("Kinect Motion not answering: says how to install it", not r["ok"] and "install" in r["answer"], r)
+    w = World()
+    r = say(w, "meeting mode")
+    check("meeting mode: switched on through the shell", r["ok"] and w.desk_mode == "meeting" and r["answer"] == "Meeting is on.", r)
+    r = say(w, "meeting mode")
+    check("meeting mode again: already on, not toggled off", w.desk_mode == "meeting" and "already" in r["answer"], r)
+    r = say(w, "deep work mode")
+    check("deep work mode: switches straight across", w.desk_mode == "deep-work", r)
+    r = say(w, "end the mode")
+    check("end the mode: off, and says what it was", w.desk_mode is None and r["answer"].startswith("Deep Work is off"), r)
+    r = say(w, "normal mode")
+    check("normal mode with none on: says so, changes nothing", r["answer"] == "No mode is on."
+          and not any(a[-1].startswith("mode-") for a in w.ran[-1:]), r)
     names = {i for _, items in commands.CHEATSHEET for _, i, _ in items if i}
     names |= {intent for intent, _, _ in commands.RULES}
     missing = [n for n in sorted(names)

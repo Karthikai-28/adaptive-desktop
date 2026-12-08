@@ -407,6 +407,32 @@ def palette_modes():
     check(R.summarize(1, "") == (False, "Exited with status 1"), "run-notify: a silent failure still says so")
 
 
+def palette_desk_modes():
+    """The palette's mode prefix: the shell's Modes, picked or ended."""
+    M = load(REPO / "apps/adaptive-command/modes.py", "palette_desk_modes")
+    shipped = [{"id": "deep-work", "name": "Deep Work", "key": 1, "summary": "s", "minutes": 90},
+               {"id": "dev", "name": "Dev", "key": 2, "summary": "d", "minutes": 0},
+               {"id": "meeting", "name": "Meeting", "key": 3, "summary": "m", "minutes": 60},
+               {"id": "present", "name": "Present", "key": 4, "summary": "p", "minutes": 0},
+               {"id": "play", "name": "Play", "key": 5, "summary": "q", "minutes": 0}]
+    check(M.mode_of("mode dev") == ("mode", "dev") and M.mode_of("model") == (None, ""), "modes: the word mode, alone")
+    rows = M.desk_mode_rows("", {"active": None, "modes": shipped})
+    check([r["action"] for r in rows] == [("shell-run", f"mode-{m['id']}") for m in shipped],
+          "modes: all five, each switching through the shell")
+    check("Super+Alt+1" in rows[0]["subtitle"] and "90 min" in rows[0]["subtitle"] and "until you end it" in rows[1]["subtitle"],
+          "modes: the key and how long it lasts")
+    rows = M.desk_mode_rows("", {"active": {"id": "dev", "name": "Dev"}, "modes": shipped})
+    check(rows[0]["action"] == ("shell-run", "mode-off") and rows[0]["title"] == "End Dev" and rows[2]["badge"] == "End",
+          "modes: with one on, ending it comes first and its own row ends it")
+    check([r["action"] for r in M.desk_mode_rows("off", {"active": {"id": "dev"}, "modes": shipped})] == [("shell-run", "mode-off")],
+          "modes: mode off is only the way out")
+    check([r["title"] for r in M.desk_mode_rows("p", {"active": None, "modes": shipped})] == ["Present", "Play"]
+          and [r["title"] for r in M.desk_mode_rows("deep", {"active": None, "modes": shipped})] == ["Deep Work"],
+          "modes: narrowed by the start of the name")
+    check(M.desk_mode_rows("xyz", {"modes": shipped})[0]["action"] is None
+          and M.desk_mode_rows("", None)[0]["title"] == "Modes are not available", "modes: nothing found, or no shell")
+
+
 def palette_preview():
     """The palette's preview pane: what it reads, and how little."""
     M = load(REPO / "apps/adaptive-command/modes.py", "palette_modes_rg")
@@ -629,6 +655,7 @@ def main():
     project_extras()
     palette_modes()
     palette_preview()
+    palette_desk_modes()
     annotate_shapes()
     power_auto()
     settings_backup()

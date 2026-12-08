@@ -151,10 +151,42 @@ def main():
         check(callable(getattr(recorder, "record_result", None)),
               "record-live-verification.py exposes record_result()")
 
+    with tempfile.TemporaryDirectory() as home:
+        B = load_backend(home)
+        deep = {"id": "deep-work", "name": "Deep Work", "minutes": 90, "endBeforeMeeting": True,
+                "levers": {"dnd": True, "hud": False}, "actions": ["resume-project"]}
+        check(B.describe_mode(deep) == "Notifications held · HUD hidden · parked project back · 90 min, ends before a meeting",
+              "modes: a mode described in words")
+        check(B.describe_mode({"id": "x", "minutes": 0, "levers": {}}) == "Changes nothing · Until you end it",
+              "modes: a mode told to change nothing says so")
+        config = B.mode_edit({"modes": [{"id": "dev", "minutes": 5}]}, deep, {"lever": "power", "value": "performance"})
+        entry = [m for m in config["modes"] if m["id"] == "deep-work"][0]
+        check(entry["levers"] == {"dnd": True, "hud": False, "power": "performance"} and entry["minutes"] == 90
+              and any(m["id"] == "dev" for m in config["modes"]) and deep["levers"] == {"dnd": True, "hud": False},
+              "modes: an edit writes the whole mode, keeps the others, and leaves the shell's copy alone")
+        config = B.mode_edit(config, entry, {"lever": "dnd", "value": None})
+        config = B.mode_edit(config, [m for m in config["modes"] if m["id"] == "deep-work"][0], {"resume": False})
+        entry = [m for m in config["modes"] if m["id"] == "deep-work"][0]
+        check("dnd" not in entry["levers"] and entry["actions"] == [] and len([m for m in config["modes"] if m["id"] == "deep-work"]) == 1,
+              "modes: Leave as it is removes the lever; the parked project can be turned off; one entry per mode")
+        check(B.mode_edit({}, deep, {"minutes": 99999})["modes"][0]["minutes"] == 1440, "modes: a day at most")
+        check(B.mode_reset(config, "deep-work")["modes"] == [{"id": "dev", "minutes": 5}] and B.mode_reset(config, None)["modes"] == [],
+              "modes: reset one or all")
+        values, labels = B.length_choices(75)
+        check(values[0] == 0 and 75 in values and labels[values.index(75)] == "75 min" and B.length_label(150) == "2 h 30 min",
+              "modes: lengths, with an unusual one kept in the list")
+        check(B.choice_index("dnd", None) == 0 and B.choice_index("dnd", False) == 2 and B.choice_index("power", "power-saver") == 2,
+              "modes: each lever's value finds its choice")
+        path = Path(home) / "modes.json"
+        B.save_modes_config(config, path)
+        check(B.load_modes_config(path) == config and not list(Path(home).glob("*.tmp")), "modes: saved and read back whole")
+        path.write_text("{ broken")
+        check(B.load_modes_config(path) == {"modes": []}, "modes: a broken file reads as no edits")
+
     palette = (REPO / "apps" / "adaptive-command" / "main.py").read_text(encoding="utf-8")
     check("adaptive-settings-launch.sh" in palette, "the Command palette opens Adaptive Settings")
-    sections = set(re.findall(r'"--section", s\]|\("[^"]+", "(projects|search|system)"', palette))
-    check({"projects", "search", "system"} <= sections, "the palette lists all three sections")
+    sections = set(re.findall(r'"--section", s\]|\("[^"]+", "(projects|search|system|modes)"', palette))
+    check({"projects", "search", "system", "modes"} <= sections, "the palette lists all four sections")
     launcher = REPO / "scripts" / "adaptive-settings-launch.sh"
     check(launcher.exists() and os.access(launcher, os.X_OK), "launcher is executable")
 

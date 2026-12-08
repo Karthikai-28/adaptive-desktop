@@ -110,6 +110,9 @@ step "Dynamic Island providers (usage, tasks, music, focus)" quiet node "$REPO/s
 step "Dynamic Island cards" quiet node "$REPO/scripts/verify-island-frontend.js"
 step "Glance cards: next meeting, weather, limits, load, office" quiet node "$REPO/scripts/verify-glance.js"
 step "Glance: reading Mario's hub" quiet python3 "$REPO/scripts/verify-glance.py" --pure
+step "Modes: on, off, straight across, by hand, after a crash" quiet node "$REPO/scripts/verify-modes.js"
+step "HUD: load, git, last check, AI limit" quiet node "$REPO/scripts/verify-hud.js"
+step "HUD: the terminal's check hook in a real zsh" quiet python3 "$REPO/scripts/verify-hud-hook.py"
 step "Screen text contrast and enlargement" quiet /usr/bin/python3 -s "$REPO/scripts/verify-screen-text-image.py"
 step "Python parses" python_syntax
 step "Shell scripts have no errors" shell_scripts
@@ -151,7 +154,7 @@ if [ "$QUICK" = 0 ]; then
     step "Fingerprint enrollment window (virtual display, fixture reader)" quiet xvfb-run -a /usr/bin/python3 "$REPO/scripts/verify-fingerprint-ui.py"
     step "Command palette window (virtual display)" quiet python3 "$REPO/scripts/verify-palette.py"
     step "Annotate window (virtual display)" quiet python3 "$REPO/scripts/verify-annotate.py"
-    step "Extension in a real GNOME Shell (nested, sandboxed)" quiet "$REPO/scripts/verify-shell-nested.sh" --extra "$REPO/scripts/verify-desk-nested.sh" --extra "$REPO/scripts/verify-screen-text-nested.sh" --extra "$REPO/scripts/verify-ros-nested.sh" --extra "$REPO/scripts/verify-window-glass-nested.sh" --extra "$REPO/scripts/verify-air-nested.sh" --extra "$REPO/scripts/verify-shelf-nested.sh" --extra "$REPO/scripts/verify-glance-nested.sh"
+    step "Extension in a real GNOME Shell (nested, sandboxed)" quiet "$REPO/scripts/verify-shell-nested.sh" --extra "$REPO/scripts/verify-desk-nested.sh" --extra "$REPO/scripts/verify-screen-text-nested.sh" --extra "$REPO/scripts/verify-ros-nested.sh" --extra "$REPO/scripts/verify-window-glass-nested.sh" --extra "$REPO/scripts/verify-air-nested.sh" --extra "$REPO/scripts/verify-shelf-nested.sh" --extra "$REPO/scripts/verify-glance-nested.sh" --extra "$REPO/scripts/verify-modes-nested.sh"
     step "ROS 2 panel helper against real nodes (private domain; skips without ROS 2)" quiet python3 "$REPO/scripts/verify-ros-panel.py"
     step "ROS 2 New package: every template created, built and run (skips without ROS 2)" quiet python3 "$REPO/scripts/verify-ros-package-create.py"
     step "Files with the inspector (the Nautilus fork, sandboxed)" quiet python3 "$REPO/scripts/verify-files-inspector.py"
@@ -159,6 +162,7 @@ if [ "$QUICK" = 0 ]; then
     step "Quick Look from Files: Space, arrows, Space again (the Nautilus fork, sandboxed)" quiet python3 "$REPO/scripts/verify-quicklook-files.py"
     step "Shelf: D-Bus, peeks, drags in and out, Files' Put on Shelf (virtual display, private bus)" quiet python3 "$REPO/scripts/verify-shelf.py"
     step "Glance: the helper against a stand-in hub and with none" quiet python3 "$REPO/scripts/verify-glance.py"
+    step "Settings ▸ Modes: the real page against a stand-in shell (virtual display)" quiet python3 "$REPO/scripts/verify-settings-modes.py"
     step "Adaptive Link: the daemon against a phone and three intruders" quiet python3 "$REPO/scripts/verify-link.py"
     step "Adaptive Link: the Android app on a device (skips with none attached)" quiet python3 "$REPO/scripts/verify-link-android.py"
     step "Kinect 3D scanning: snapshots, held turns, failures, units, cancel (synthetic depth)" quiet "$REPO/.local/air-venv/bin/python" "$REPO/scripts/verify-kinect-scan.py"
