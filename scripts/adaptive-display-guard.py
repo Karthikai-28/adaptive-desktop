@@ -92,6 +92,10 @@ def main():
     if not os.environ.get("DISPLAY"):
         print("no DISPLAY; nothing to do")
         return 0
+    if os.environ.get("XDG_SESSION_TYPE") == "wayland":
+        # xrandr would only see Xwayland's outputs; Mutter owns the real ones.
+        print("Wayland session; nothing to do")
+        return 0
 
     found = outputs()
     if not found:

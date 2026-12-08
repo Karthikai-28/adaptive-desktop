@@ -6,7 +6,6 @@ PROJECT="$ADAPTIVE_REPO"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 BACKUP="$PROJECT/backups/session-$STAMP"
 
-SESSION_ENTRY="/usr/share/xsessions/adaptive-desktop.desktop"
 WRAPPER="/usr/local/bin/adaptive-desktop-session"
 DCONF_PROFILE_FILE="/etc/dconf/profile/adaptive"
 
@@ -28,10 +27,10 @@ echo
 [[ "$EUID" -ne 0 ]] || fail "Run this as your normal user, not with sudo."
 
 source /etc/os-release
+adaptive_platform
 
-if [[ -z "${ADAPTIVE_ALLOW_OS_OVERRIDE:-}" ]]; then
-    [[ "${VERSION_ID:-}" == "22.04" || "${VERSION_ID:-}" == "24.04" ]] \
-        || fail "This installer is intentionally restricted to Ubuntu 22.04 or 24.04 (set ADAPTIVE_ALLOW_OS_OVERRIDE=1 to bypass)."
+if [[ -z "${ADAPTIVE_ALLOW_OS_OVERRIDE:-}" && "$PLATFORM_SUPPORT" == unsupported ]]; then
+    fail "$PLATFORM_REASON (set ADAPTIVE_ALLOW_OS_OVERRIDE=1 to bypass)."
 fi
 
 [[ -x /usr/bin/gnome-session ]] \
@@ -40,8 +39,22 @@ fi
 [[ -f /usr/share/gnome-session/sessions/ubuntu.session ]] \
     || fail "Ubuntu GNOME session definition not found."
 
-[[ -f /usr/share/xsessions/ubuntu.desktop ]] \
-    || fail "Ubuntu X11 session entry not found."
+# The Adaptive session is Ubuntu's own session entry with another name and a
+# wrapper: X11 where the release still has it (Ubuntu 22.04, 24.04), Wayland
+# where it does not (26.04 and later). The other kind is removed, which is
+# what a release upgrade from one to the other needs.
+first_file() { local f; for f in "$@"; do [ -f "$f" ] && { echo "$f"; return 0; }; done; return 0; }
+if [[ "$PLATFORM_SESSION" == x11 ]]; then
+    TEMPLATE="$(first_file /usr/share/xsessions/ubuntu.desktop /usr/share/xsessions/ubuntu-xorg.desktop)"
+    SESSION_ENTRY="/usr/share/xsessions/adaptive-desktop.desktop"
+    OTHER_ENTRY="/usr/share/wayland-sessions/adaptive-desktop.desktop"
+else
+    TEMPLATE="$(first_file /usr/share/wayland-sessions/ubuntu.desktop /usr/share/wayland-sessions/ubuntu-wayland.desktop)"
+    SESSION_ENTRY="/usr/share/wayland-sessions/adaptive-desktop.desktop"
+    OTHER_ENTRY="/usr/share/xsessions/adaptive-desktop.desktop"
+fi
+[[ -n "$TEMPLATE" ]] || fail "Ubuntu's own $PLATFORM_SESSION session entry was not found."
+echo "Session type: $PLATFORM_SESSION (from $TEMPLATE)"
 
 FREE_KB="$(df --output=avail / | tail -1 | tr -d ' ')"
 FREE_GB=$((FREE_KB / 1024 / 1024))
@@ -61,6 +74,7 @@ mkdir -p "$BACKUP"
 
 for file in \
     "$SESSION_ENTRY" \
+    "$OTHER_ENTRY" \
     "$WRAPPER" \
     "$DCONF_PROFILE_FILE"
 do
@@ -174,7 +188,7 @@ rm -f "$TMP_WRAPPER"
 
 TMP_DESKTOP="$(mktemp)"
 
-cp /usr/share/xsessions/ubuntu.desktop "$TMP_DESKTOP"
+cp "$TEMPLATE" "$TMP_DESKTOP"
 
 # Remove localized Ubuntu names/comments so GDM always displays
 # our own session name.
@@ -210,8 +224,10 @@ else
     echo 'TryExec=/usr/local/bin/adaptive-desktop-session' >> "$TMP_DESKTOP"
 fi
 
+sudo install -d -m 0755 "$(dirname "$SESSION_ENTRY")"
 sudo install -m 0644 "$TMP_DESKTOP" "$SESSION_ENTRY"
 rm -f "$TMP_DESKTOP"
+sudo rm -f "$OTHER_ENTRY"
 
 # ------------------------------------------------------------
 # Record installed state

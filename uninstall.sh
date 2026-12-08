@@ -59,6 +59,7 @@ echo "Autostart and app-grid entries"
 # (docs/POWER_POLICY.md). It goes with the session, below.
 for file in "$AUTOSTART/adaptive-project-context.desktop" "$AUTOSTART/adaptive-gestures.desktop" \
     "$AUTOSTART/adaptive-first-login.desktop" "$AUTOSTART/adaptive-mario-home.desktop" \
+    "$AUTOSTART/adaptive-platform-check.desktop" "$HOME/.local/bin/adaptive-desktop" \
     "$APPS/adaptive-project-context.desktop" "$APPS/com.karthi.AdaptiveSettings.desktop" \
     "$APPS/com.karthi.AdaptiveGestures.desktop" \
     "$APPS/com.karthi.KinectStudio.desktop" "$APPS/com.karthi.Kinect.desktop" \

@@ -10,15 +10,19 @@ pass() {
   echo "PASS: $*"
 }
 
-UBUNTU_SESSION="/usr/share/xsessions/ubuntu.desktop"
-ADAPTIVE_SESSION="/usr/share/xsessions/adaptive-desktop.desktop"
+# X11 entries on Ubuntu 22.04 and 24.04, Wayland ones where X11 is gone (26.04+).
+first_file() { local f; for f in "$@"; do [ -f "$f" ] && { echo "$f"; return 0; }; done; return 0; }
+UBUNTU_SESSION="$(first_file /usr/share/xsessions/ubuntu.desktop /usr/share/xsessions/ubuntu-xorg.desktop \
+    /usr/share/wayland-sessions/ubuntu.desktop)"
+ADAPTIVE_SESSION="$(first_file /usr/share/xsessions/adaptive-desktop.desktop \
+    /usr/share/wayland-sessions/adaptive-desktop.desktop)"
 WRAPPER="/usr/local/bin/adaptive-desktop-session"
 PROFILE="/etc/dconf/profile/adaptive"
 
-test -f "$UBUNTU_SESSION" || fail "normal Ubuntu session entry missing"
+test -n "$UBUNTU_SESSION" && test -f "$UBUNTU_SESSION" || fail "normal Ubuntu session entry missing"
 pass "normal Ubuntu session remains registered"
 
-test -f "$ADAPTIVE_SESSION" || fail "Adaptive session entry missing"
+test -n "$ADAPTIVE_SESSION" && test -f "$ADAPTIVE_SESSION" || fail "Adaptive session entry missing"
 grep -q '^Name=Adaptive Desktop$' "$ADAPTIVE_SESSION" || fail "Adaptive session name mismatch"
 grep -q '^Exec=/usr/local/bin/adaptive-desktop-session$' "$ADAPTIVE_SESSION" || fail "Adaptive session Exec mismatch"
 pass "Adaptive GDM session entry is valid"

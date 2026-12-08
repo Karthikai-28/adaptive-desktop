@@ -20,8 +20,11 @@ def facts():
         "session_desktop": os.environ.get("XDG_SESSION_DESKTOP", ""),
         "session_type": os.environ.get("XDG_SESSION_TYPE", ""),
         "dconf_profile": os.environ.get("DCONF_PROFILE", ""),
-        "adaptive_session_entry": Path("/usr/share/xsessions/adaptive-desktop.desktop").exists(),
-        "ubuntu_session_entry": Path("/usr/share/xsessions/ubuntu.desktop").exists(),
+        "adaptive_session_entry": any(Path(f"/usr/share/{kind}/adaptive-desktop.desktop").exists()
+                                      for kind in ("xsessions", "wayland-sessions")),
+        "ubuntu_session_entry": any(Path(f"/usr/share/{kind}/{name}").exists()
+                                    for kind in ("xsessions", "wayland-sessions")
+                                    for name in ("ubuntu.desktop", "ubuntu-xorg.desktop")),
         "adaptive_shell_installed": (Path.home() / ".local/share/gnome-shell/extensions/adaptive-shell@local").exists(),
     }
 

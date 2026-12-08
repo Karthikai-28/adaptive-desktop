@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+#
+# adaptive-desktop: look after an installed Adaptive Desktop.
+#
+#   adaptive-desktop upgrade      the newest version, verified; the old one back if it fails
+#   adaptive-desktop status       what is installed, and what is out of date
+#   adaptive-desktop verify       run every check now
+#   adaptive-desktop platform     this Ubuntu release and what it gets
+#   adaptive-desktop version      the installed version
+#   adaptive-desktop uninstall    remove it (Ubuntu's own session is untouched)
+#
+# Installed into ~/.local/bin by install.sh; it runs the checkout it came from.
+set -Euo pipefail
+
+. "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/adaptive-paths.sh"
+REPO="$ADAPTIVE_REPO"
+
+command="${1:-help}"
+[ $# -eq 0 ] || shift
+case "$command" in
+    upgrade|update) exec "$REPO/bootstrap.sh" --upgrade "$@" ;;
+    status) exec "$REPO/bootstrap.sh" --status "$@" ;;
+    verify|check) exec "$REPO/bootstrap.sh" --verify "$@" ;;
+    platform) exec python3 "$REPO/scripts/adaptive_platform.py" "$@" ;;
+    version)
+        git -C "$REPO" log -1 --format='Adaptive Desktop %h, %cs: %s' 2>/dev/null || echo "Adaptive Desktop (not a git checkout)"
+        echo "checkout: $REPO"
+        ;;
+    uninstall) exec "$REPO/uninstall.sh" "$@" ;;
+    help|-h|--help) sed -n '3,12p' "$0" | sed 's/^# \{0,1\}//' ;;
+    *) echo "unknown command: $command (adaptive-desktop help)" >&2; exit 2 ;;
+esac

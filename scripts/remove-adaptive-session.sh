@@ -12,6 +12,7 @@ echo "Removing Adaptive Desktop session registration..."
 
 for file in \
     /usr/share/xsessions/adaptive-desktop.desktop \
+    /usr/share/wayland-sessions/adaptive-desktop.desktop \
     /usr/local/bin/adaptive-desktop-session \
     /etc/dconf/profile/adaptive
 do

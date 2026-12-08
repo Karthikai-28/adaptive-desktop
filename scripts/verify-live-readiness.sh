@@ -42,8 +42,8 @@ SHELL_SOURCES=("${REPO}/shell/adaptive-shell@local/extension.js" "${REPO}/shell/
   echo
 
   echo "== Recovery and fallback =="
-  test -f /usr/share/xsessions/ubuntu.desktop || fail "normal Ubuntu session entry missing"
-  test -f /usr/share/xsessions/adaptive-desktop.desktop || fail "Adaptive Desktop session entry missing"
+  ls /usr/share/xsessions/ubuntu*.desktop /usr/share/wayland-sessions/ubuntu*.desktop >/dev/null 2>&1 || fail "normal Ubuntu session entry missing"
+  ls /usr/share/{xsessions,wayland-sessions}/adaptive-desktop.desktop >/dev/null 2>&1 || fail "Adaptive Desktop session entry missing"
   test -x /usr/local/bin/adaptive-desktop-session || fail "Adaptive session wrapper missing"
   rg -q "gnome-extensions disable adaptive-shell@local" "${REPO}/docs/RECOVERY_RUNBOOK.md" \
     || fail "TTY recovery does not document extension disable"

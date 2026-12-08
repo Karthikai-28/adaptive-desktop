@@ -43,6 +43,7 @@ done
 # name | what it is | status check | install command
 # A status check prints nothing and succeeds when the part is in place.
 PARTS=(
+    "command|The adaptive-desktop command (upgrade, status, verify) and the release-upgrade check at login|status_command|install_command"
     "project-service|Project Context Service (autostart, overview search)|status_project_service|$S/install-project-context-service.sh"
     "theme|Adaptive theme, icons, fonts and backgrounds|status_theme|$S/install-adaptive-theme.sh"
     "shell|Shell extension copied to its live folder|status_shell|$S/sync-shell.sh"
@@ -65,6 +66,20 @@ PARTS=(
     "mario|Mario: Home on Super+H, the orb over your work on Super+J, Mario Hub (127.0.0.1:8791)|status_mario|$S/install-mario.sh"
 )
 
+status_command() {
+    [ "$(readlink -f "$HOME/.local/bin/adaptive-desktop" 2>/dev/null)" = "$S/adaptive-desktop" ] ||
+        { echo "the adaptive-desktop command is not in ~/.local/bin"; return; }
+    [ -f "$HOME/.config/autostart/adaptive-platform-check.desktop" ] || echo "the release check is not set to run at login"
+}
+
+install_command() {
+    mkdir -p "$HOME/.local/bin"
+    ln -sfn "$S/adaptive-desktop" "$HOME/.local/bin/adaptive-desktop"
+    adaptive_render "$REPO/services/adaptive-platform-check.desktop" "$HOME/.config/autostart/adaptive-platform-check.desktop"
+    echo "adaptive-desktop -> $S/adaptive-desktop; release check at login"
+    case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) echo "note: ~/.local/bin is on PATH from the next login" ;; esac
+}
+
 status_project_service() {
     [ -f "$HOME/.config/autostart/adaptive-project-context.desktop" ] || echo "not set to start at login"
 }
@@ -77,9 +92,18 @@ status_theme() {
 
 status_shell() {
     [ -d "$LIVE" ] || { echo "extension not installed"; return; }
-    if ! diff -rq -x __pycache__ "$REPO/shell/$UUID" "$LIVE" >/dev/null 2>&1; then
-        echo "live extension differs from the repo ($(diff -rq -x __pycache__ "$REPO/shell/$UUID" "$LIVE" 2>/dev/null | wc -l) file(s))"
+    # GNOME 42 runs the source; GNOME 45+ the ES module build made from it.
+    local build source
+    read -r build source < <("$S/sync-shell.sh" --print 2>/dev/null) || { echo "no shell build for this GNOME"; return; }
+    if [ "$build" = esm ]; then
+        source="$(mktemp -d)"
+        "$S/build-shell-esm.py" --out "$source" >/dev/null 2>&1 || { echo "the GNOME 45+ build fails: $S/build-shell-esm.py"; rm -rf "$source"; return; }
+        source="$source/$UUID"
     fi
+    if ! diff -rq -x __pycache__ "$source" "$LIVE" >/dev/null 2>&1; then
+        echo "live extension differs from the repo ($(diff -rq -x __pycache__ "$source" "$LIVE" 2>/dev/null | wc -l) file(s))"
+    fi
+    [ "$build" != esm ] || rm -rf "$(dirname "$source")"
 }
 
 status_keybindings() {
@@ -259,7 +283,7 @@ done
 
 if [ "$MODE" = status ]; then
     session="installed"
-    [ -f /usr/share/xsessions/adaptive-desktop.desktop ] || session="not installed (./install.sh --session)"
+    adaptive_session_entry >/dev/null || session="not installed (./install.sh --session)"
     printf '  %-8s %-16s %s\n' "$([ "$session" = installed ] && echo ok || echo needed)" "session" "Login session: $session"
     echo
     if [ "$pending" = 0 ]; then

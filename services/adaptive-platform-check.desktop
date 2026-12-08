@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Adaptive Desktop release check
+Comment=Notices an Ubuntu release upgrade and says how to finish it; does nothing otherwise
+Exec=@ADAPTIVE_REPO@/scripts/adaptive-platform-check.sh
+Hidden=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
+X-GNOME-Autostart-Delay=20

@@ -1,16 +1,22 @@
 #!/usr/bin/env bash
 #
-# Set up Adaptive Desktop on a fresh Ubuntu 22.04 machine - everything, from
-# the apt packages to the phone - in one command. install.sh keeps an
-# installed machine current; this is the step before it, for a computer that
-# has never had any of it.
+# Set up Adaptive Desktop on a fresh Ubuntu machine - everything, from the apt
+# packages to the phone - in one command, and check it. Ubuntu 22.04, 24.04
+# and 26.04 are tested (config/ubuntu-releases.json); a newer release installs
+# with the newest tested settings and is reported as untested.
 #
-#   git clone https://github.com/Karthikai-28/adaptive-desktop.git
+#   bash <(curl -fsSL https://raw.githubusercontent.com/Karthikai-28/adaptive-desktop/master/get.sh)
+#
+# (get.sh clones the repository and runs this), or from a clone anywhere:
+#
 #   adaptive-desktop/bootstrap.sh
 #
-# Clone it wherever you like; everything finds this checkout from where it is.
-#
-#   ./bootstrap.sh                    run every stage (asks for sudo once)
+#   ./bootstrap.sh                    run every stage (asks for sudo once), then verify
+#   ./bootstrap.sh --upgrade          bring an installed machine to the newest version:
+#                                     pull, redo what the new version or a new Ubuntu
+#                                     release needs, verify; put the old version back
+#                                     if the new one fails its checks
+#   ./bootstrap.sh --verify           only the checks (the verify stage)
 #   ./bootstrap.sh --restore FILE     also bring settings from the old machine
 #                                     (made there with scripts/adaptive-backup.py export)
 #   ./bootstrap.sh --link-cloud FILE  the Adaptive Link Google project's five values
@@ -22,6 +28,7 @@
 #   ./bootstrap.sh --list             the stages, in order
 #   ./bootstrap.sh --finish           the last part, run at the first Adaptive Desktop
 #                                     login: sign-ins, pairing the phone, checks
+#   ./bootstrap.sh --platform         what this Ubuntu release gets
 #
 # Every stage is safe to run again. A stage that finished is skipped on the
 # next run unless --redo is given; one that failed is tried again. The normal
@@ -34,6 +41,7 @@ set -Euo pipefail
 REPO="$ADAPTIVE_REPO"
 S="$REPO/scripts"
 STATE="$HOME/.local/state/adaptive-desktop/bootstrap"
+STATE_DIR="$HOME/.local/state/adaptive-desktop"
 LOG="$HOME/.local/state/adaptive-desktop/bootstrap.log"
 UUID="adaptive-shell@local"
 HOOK="$HOME/.config/autostart/adaptive-first-login.desktop"
@@ -41,13 +49,13 @@ LINK_DIR="$HOME/.config/adaptive-desktop/link"
 
 # name | what it is | optional (can be skipped and fails softly)
 STAGES=(
-    "preflight|Check the machine: Ubuntu 22.04, GNOME 42, disk, network|no"
+    "preflight|Check the machine: Ubuntu release, GNOME, disk, network|no"
     "packages|System packages (apt), including GNOME if it is missing|no"
     "groups|plugdev and input groups (USB switches, touchpad gestures)|no"
     "python|Python packages the link needs for video and away access|no"
     "node|Node.js 22 in ~/.local (the checks parse the shell and office JavaScript)|yes"
     "terminal|KTERM: Terminator, Zsh and the Nerd Font|yes"
-    "files-fork|Build the Adaptive Files fork of Nautilus 42.6 (10-20 min)|yes"
+    "files-fork|Build the Adaptive Files fork of Nautilus 42.6 (10-20 min; Ubuntu 22.04)|yes"
     "session|The Adaptive Desktop login session (GDM entry, own dconf profile)|no"
     "restore|Settings from the old machine (--restore FILE)|yes"
     "desktop|Shell, theme, shortcuts, apps, services, Files, Link, Agent Office|no"
@@ -56,6 +64,7 @@ STAGES=(
     "link-cloud|Adaptive Link's Google project (--link-cloud FILE)|yes"
     "ollama|Ollama and the Agent Office's local model|yes"
     "tailscale|Tailscale (the network tile in Control Center)|yes"
+    "verify|Check everything: what is installed, every check, the shell in a sandboxed GNOME Shell|no"
     "first-login|Finish setup at the first Adaptive Desktop login|no"
 )
 
@@ -65,6 +74,8 @@ SKIP=","
 REDO=0
 RESTORE=""
 LINK_CLOUD=""
+UPGRADE_FROM=""
+NO_FETCH=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --status) MODE=status ;;
@@ -76,7 +87,12 @@ while [ $# -gt 0 ]; do
         --skip) SKIP=",${2:-},"; shift ;;
         --restore) RESTORE="$(realpath -m "${2:-}")"; shift ;;
         --link-cloud) LINK_CLOUD="$(realpath -m "${2:-}")"; shift ;;
-        -h|--help) sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --upgrade) MODE=upgrade ;;
+        --upgrade-apply) MODE=upgrade-apply; UPGRADE_FROM="${2:-}"; shift ;;
+        --no-fetch) NO_FETCH=1 ;;
+        --verify) MODE=run; ONLY=verify ;;
+        --platform) MODE=platform ;;
+        -h|--help) sed -n '2,38p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "unknown option: $1 (try --help)" >&2; exit 2 ;;
     esac
     shift
@@ -147,21 +163,16 @@ secure_boot_on() { mokutil --sb-state 2>/dev/null | grep -qi 'SecureBoot enabled
 
 stage_preflight() {
     [ "$EUID" -ne 0 ] || die "Run this as your normal user, not with sudo. It asks for sudo itself."
-    # shellcheck disable=SC1091
-    . /etc/os-release
-    [ "${VERSION_ID:-}" = "22.04" ] || [ -n "${ADAPTIVE_ALLOW_OS_OVERRIDE:-}" ] ||
-        die "This is $PRETTY_NAME. Adaptive Desktop runs on Ubuntu 22.04 only (GNOME 42, X11); install 22.04 first (docs/NEW_MACHINE.md)."
-    note "$PRETTY_NAME, $(uname -m)"
+    adaptive_platform
+    note "$PLATFORM_PRETTY, $(uname -m)"
     [ "$(uname -m)" = x86_64 ] || die "x86_64 only (the Files fork and its extensions are built for it)."
-
-    if command -v gnome-shell >/dev/null; then
-        local shell_version
-        shell_version="$(gnome-shell --version 2>/dev/null | awk '{print $3}')"
-        note "GNOME Shell $shell_version"
-        [[ "$shell_version" == 42.* ]] || die "GNOME Shell 42 is needed; this has $shell_version."
-    else
-        note "GNOME Shell is not installed yet; the packages stage installs it."
-    fi
+    case "$PLATFORM_SUPPORT" in
+        tested) note "a tested release: GNOME ${PLATFORM_GNOME}, $PLATFORM_SESSION session, $PLATFORM_SHELL_BUILD shell build" ;;
+        untested) warn "$PLATFORM_REASON" ;;
+        *) [ -n "${ADAPTIVE_ALLOW_OS_OVERRIDE:-}" ] ||
+               die "$PLATFORM_REASON. Adaptive Desktop needs Ubuntu 22.04, 24.04 or 26.04 (docs/NEW_MACHINE.md)." ;;
+    esac
+    command -v gnome-shell >/dev/null || note "GNOME Shell is not installed yet; the packages stage installs it."
 
     local free_gb
     free_gb=$(( $(df --output=avail / | tail -1 | tr -d ' ') / 1024 / 1024 ))
@@ -171,7 +182,8 @@ stage_preflight() {
     systemctl --user show-environment >/dev/null 2>&1 ||
         die "No user session manager here. Run this from a terminal in your desktop (not through su or a bare SSH login)."
 
-    curl -fsS -o /dev/null --max-time 15 http://archive.ubuntu.com/ubuntu/ ||
+    # What apt fetches first; the archive's root listing can answer 403.
+    curl -fsS -o /dev/null --max-time 15 "http://archive.ubuntu.com/ubuntu/dists/${PLATFORM_CODENAME:-jammy}/Release" ||
         die "Cannot reach archive.ubuntu.com; connect to the internet first."
     note "network ok"
 
@@ -183,42 +195,78 @@ stage_preflight() {
     note "Secure Boot: $(secure_boot_on && echo on || echo 'off or unknown')"
 }
 
+# One name; "a|b": the first that this release has (a package renamed between
+# releases); "?name": optional, left out with a note where the release has none.
 PACKAGES=(
     # tools the shell, palette, link and scripts call
     git curl rsync unzip openssl sqlite3 xdotool xclip wmctrl x11-utils x11-xserver-utils xauth
-    libinput-tools plocate lm-sensors zenity libnotify-bin imagemagick qrencode adb bluez
-    dconf-cli desktop-file-utils gnome-terminal nautilus nautilus-extension-gnome-terminal
-    gnome-shell-extension-prefs tesseract-ocr tesseract-ocr-eng fonts-inter mokutil
-    libgdk-pixbuf2.0-bin ffmpegthumbnailer evince
+    libinput-tools plocate lm-sensors zenity libnotify-bin imagemagick qrencode "adb|android-tools-adb" bluez
+    dconf-cli desktop-file-utils gnome-terminal nautilus "?nautilus-extension-gnome-terminal"
+    "?gnome-shell-extension-prefs" tesseract-ocr tesseract-ocr-eng "?fonts-inter" mokutil
+    "libgdk-pixbuf2.0-bin|libgdk-pixbuf-2.0-bin|libgdk-pixbuf-2.0-0" ffmpegthumbnailer "?evince"
     # GNOME handles fingerprint login only when fprintd finds a supported reader.
     fprintd libpam-fprintd
     # phone apps run in a private display of their own
-    xvfb xfwm4 dbus
+    xvfb "?xfwm4" dbus
+    # Wayland sessions (Ubuntu 26.04+): the clipboard from the command line
+    "?wl-clipboard"
     # Python, and the GObject libraries the apps import
-    python3 python3-pip python3-gi python3-gi-cairo python3-cairo python3-pil python3-numpy
-    python3-aiohttp python3-cryptography python3-nautilus
-    gir1.2-gtk-3.0 gir1.2-gtk-4.0 gir1.2-gdkpixbuf-2.0 gir1.2-gnomedesktop-3.0 gir1.2-gtksource-4
-    gir1.2-handy-1 gir1.2-secret-1 gir1.2-vte-2.91 gir1.2-nm-1.0 gir1.2-nautilus-3.0
+    python3 python3-pip python3-venv python3-gi python3-gi-cairo python3-cairo python3-pil python3-numpy
+    python3-aiohttp python3-cryptography "?python3-nautilus"
+    gir1.2-gtk-3.0 gir1.2-gtk-4.0 "gir1.2-gdkpixbuf-2.0" "?gir1.2-gnomedesktop-3.0" "?gir1.2-gtksource-4"
+    "?gir1.2-handy-1" gir1.2-secret-1 gir1.2-vte-2.91 gir1.2-nm-1.0 "?gir1.2-nautilus-3.0"
     gir1.2-gstreamer-1.0 gir1.2-gst-plugins-base-1.0
-    gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pulseaudio gstreamer1.0-tools gstreamer1.0-x
+    gstreamer1.0-plugins-base gstreamer1.0-plugins-good "gstreamer1.0-pulseaudio|gstreamer1.0-pipewire"
+    gstreamer1.0-tools "?gstreamer1.0-x"
     # Agent Office's sandbox
     bubblewrap
 )
+
+# resolve_packages SPEC... -> RESOLVED=(names this release has); fails on a
+# required one it does not have.
+resolve_packages() {
+    local spec optional alt found missing=() left_out=()
+    RESOLVED=()
+    for spec in "$@"; do
+        optional=0
+        [[ "$spec" == \?* ]] && { optional=1; spec="${spec#\?}"; }
+        found=""
+        IFS='|' read -ra alts <<<"$spec"
+        for alt in "${alts[@]}"; do
+            if apt-cache show --no-all-versions "$alt" 2>/dev/null | grep -q '^Package:'; then
+                found="$alt"; break
+            fi
+        done
+        if [ -n "$found" ]; then
+            RESOLVED+=("$found")
+        elif [ "$optional" = 1 ]; then
+            left_out+=("$spec")
+        else
+            missing+=("$spec")
+        fi
+    done
+    [ "${#left_out[@]}" = 0 ] || note "not on $PLATFORM_PRETTY, left out: ${left_out[*]}"
+    [ "${#missing[@]}" = 0 ] || { warn "not available on $PLATFORM_PRETTY: ${missing[*]}"; return 1; }
+}
 
 stage_packages() {
     note "enabling the universe component"
     sudo add-apt-repository -y universe >/dev/null 2>&1 || apt_install software-properties-common
     sudo add-apt-repository -y universe >/dev/null
     sudo apt-get update -q
-    if ! command -v gnome-shell >/dev/null || ! [ -f /usr/share/xsessions/ubuntu.desktop ]; then
+    if ! command -v gnome-shell >/dev/null || ! [ -f /usr/share/gnome-session/sessions/ubuntu.session ]; then
         note "installing the Ubuntu GNOME desktop"
         sudo DEBIAN_FRONTEND=noninteractive apt-get install -y ubuntu-desktop-minimal gdm3
     fi
-    apt_install "${PACKAGES[@]}"
+    adaptive_platform
+    resolve_packages "${PACKAGES[@]}" || die "required packages are missing (above); the release is not one Adaptive Desktop knows"
+    apt_install "${RESOLVED[@]}"
     # Kernel headers for the link's camera and display modules (dkms).
     apt_install "linux-headers-$(uname -r)" 2>/dev/null || warn "no headers for $(uname -r); the camera and display modules may not build"
     sudo updatedb 2>/dev/null || true
-    [[ "$(gnome-shell --version | awk '{print $3}')" == 42.* ]] || die "GNOME Shell is not 42 after installing."
+    adaptive_platform
+    [ "$PLATFORM_SHELL_BUILD" != none ] || die "GNOME Shell ${PLATFORM_GNOME:-?} after installing: $PLATFORM_REASON"
+    note "GNOME Shell $PLATFORM_GNOME: the $PLATFORM_SHELL_BUILD shell build, $PLATFORM_SESSION session"
 }
 
 stage_groups() {
@@ -281,6 +329,13 @@ stage_terminal() {
 }
 
 stage_files_fork() {
+    adaptive_platform
+    if [ "$PLATFORM_FILES_FORK" != yes ]; then
+        # The fork is Nautilus 42 with GTK 3 extensions; later Ubuntus ship
+        # Nautilus 46+ on GTK 4, which it cannot replace (docs/GNOME_PORT.md).
+        note "not on $PLATFORM_PRETTY: Files is Ubuntu's own Nautilus there, without the inspector"
+        return 0
+    fi
     if [ -x "$REPO/.local/adaptive-nautilus/bin/nautilus" ] && [ "$REDO" = 0 ]; then
         note "the fork is already built"
     else
@@ -413,6 +468,91 @@ DESKTOP
     note "at the first Adaptive Desktop login a terminal opens to finish (it runs in no other session)"
 }
 
+stage_verify() {
+    adaptive_platform
+    local problems=0 status
+    note "$PLATFORM_PRETTY ($PLATFORM_SUPPORT): GNOME $PLATFORM_GNOME, $PLATFORM_SESSION session, $PLATFORM_SHELL_BUILD shell build"
+
+    # Every part install.sh puts in place is there and current.
+    status="$("$REPO/install.sh" --status 2>&1)"
+    printf '%s\n' "$status" | sed 's/^/   /'
+    if grep -q '^  needed ' <<<"$status"; then
+        warn "not everything is installed (the 'needed' lines above)"
+        problems=$((problems + 1))
+    fi
+
+    # Every check that needs no physical machine, including the shell loaded
+    # into a real, sandboxed gnome-shell of this release.
+    echo
+    if "$S/verify-all.sh" >"$STATE_DIR/verify-all.log" 2>&1; then
+        note "every check passed ($(grep -c '^   passed' "$STATE_DIR/verify-all.log") steps)"
+    else
+        grep -B1 '^   FAILED' "$STATE_DIR/verify-all.log" | grep '^== ' | sed 's/^== /   FAILED: /'
+        warn "checks failed; the full output is in $STATE_DIR/verify-all.log"
+        problems=$((problems + 1))
+    fi
+
+    [ "$problems" = 0 ] || return 1
+    # What this install was made for, so an Ubuntu release upgrade is noticed.
+    python3 "$S/adaptive_platform.py" --record
+    note "Adaptive Desktop $(git -C "$REPO" log -1 --format='%h (%cs)' 2>/dev/null) is installed and verified"
+}
+
+# ----------------------------------------------------------------- upgrade
+
+upgrade() {
+    bold "Upgrading Adaptive Desktop"
+    local before upstream after
+    before="$(git -C "$REPO" rev-parse HEAD 2>/dev/null)" ||
+        die "$REPO is not a git checkout; install a fresh one with get.sh"
+    if [ "$NO_FETCH" = 0 ]; then
+        upstream="$(git -C "$REPO" rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null)" ||
+            die "this checkout's branch follows no remote branch, so there is nothing to upgrade from (--no-fetch upgrades it as it is)"
+        note "fetching $upstream"
+        git -C "$REPO" fetch --quiet "${upstream%%/*}" || die "could not reach ${upstream%%/*}; nothing was changed"
+        # Fast-forward only: local commits or changes the new version touches
+        # stop the upgrade before anything is changed.
+        git -C "$REPO" merge --ff-only --quiet "$upstream" ||
+            die "this checkout has commits or changes that the new version conflicts with; nothing was changed (see git status)"
+        after="$(git -C "$REPO" rev-parse HEAD)"
+        if [ "$before" = "$after" ]; then
+            note "already the newest version: $(git -C "$REPO" log -1 --format='%h %s')"
+        else
+            note "$(git -C "$REPO" rev-list --count "$before..$after") new commit(s), now $(git -C "$REPO" log -1 --format='%h %s')"
+        fi
+    fi
+    # bash reads a script while it runs it, and the pull may have replaced
+    # this one: the new version carries on from here.
+    exec "$REPO/bootstrap.sh" --upgrade-apply "$before"
+}
+
+# Before the stages run: decide which of them the upgrade repeats.
+upgrade_prepare() {
+    local changed stage
+    if changed="$(python3 "$S/adaptive_platform.py" --changed)"; then
+        warn "Ubuntu changed since Adaptive Desktop was installed: $changed"
+        note "repeating everything that was built for the old release"
+        for stage in preflight packages python node terminal files-fork session link-extras; do
+            rm -f "$STATE/$stage.done"
+        done
+    fi
+    # The new version's files, settings and checks, every time.
+    for stage in desktop gnome verify; do
+        rm -f "$STATE/$stage.done"
+    done
+}
+
+# The new version failed: put the one that was installed before back.
+rollback() {
+    local from="$1"
+    [ -n "$from" ] && [ "$from" != "$(git -C "$REPO" rev-parse HEAD)" ] || return 1
+    warn "the new version failed its checks; putting back $(git -C "$REPO" log -1 --format='%h %s' "$from")"
+    # --keep refuses rather than overwrite a file with local changes.
+    git -C "$REPO" reset --quiet --keep "$from" || { warn "could not move back: local changes are in the way"; return 1; }
+    "$REPO/install.sh" >>"$LOG" 2>&1 || warn "install.sh reported problems putting the old version back (log: $LOG)"
+    note "rolled back. The next 'adaptive-desktop upgrade' tries the new version again."
+}
+
 # ----------------------------------------------------------- first login
 
 first_login() {
@@ -522,6 +662,9 @@ fi
 
 if [ "$MODE" = first-login ]; then first_login; exit 0; fi
 if [ "$MODE" = finish ]; then finish; exit 0; fi
+if [ "$MODE" = platform ]; then python3 "$S/adaptive_platform.py"; exit $?; fi
+if [ "$MODE" = upgrade ]; then upgrade; exit $?; fi
+if [ "$MODE" = upgrade-apply ]; then upgrade_prepare; fi
 
 if [ "$MODE" = status ]; then
     for entry in "${STAGES[@]}"; do
@@ -549,11 +692,22 @@ mkdir -p "$(dirname "$LOG")" "$STATE"
 
 bold "Adaptive Desktop bootstrap"
 note "log: $LOG"
-case ",$ONLY," in
-    ,node,|,python,|,restore,|,link-cloud,|,first-login,) ;;   # stages that never use sudo
+# sudo only when a stage that uses it will run (an upgrade often needs none).
+needs_sudo=0
+for entry in "${STAGES[@]}"; do
+    name="${entry%%|*}"
+    case "$name" in packages|groups|files-fork|session|link-extras|ollama|tailscale) ;; *) continue ;; esac
+    [ -z "$ONLY" ] || [ "$ONLY" = "$name" ] || continue
+    [[ "$SKIP" == *",$name,"* ]] && continue
+    if ! is_done "$name" || [ "$REDO" = 1 ] || [ -n "$ONLY" ]; then needs_sudo=1; fi
+done
+case "$needs_sudo" in
+    0) ;;
     *)
         note "sudo is needed for packages, the login session and the link's kernel modules"
-        sudo -v || die "sudo is needed"
+        # A NOPASSWD rule makes `sudo -n` enough; `sudo -v` would still ask
+        # when any other rule (the sudo group's) wants a password.
+        sudo -n true 2>/dev/null || sudo -v || die "sudo is needed"
         # Keep sudo's ticket fresh through the long stages (the Files build).
         ( while kill -0 "$$" 2>/dev/null; do sudo -n true 2>/dev/null; sleep 50; done ) &
         KEEPALIVE=$!
@@ -571,7 +725,7 @@ for entry in "${STAGES[@]}"; do
         [ "$optional" = yes ] || warn "$name is not optional; skipping it on request leaves the setup incomplete"
         skipped+=("$name"); continue
     fi
-    if is_done "$name" && [ "$REDO" = 0 ] && [ -z "$ONLY" ] && [ "$name" != preflight ]; then
+    if is_done "$name" && [ "$REDO" = 0 ] && [ -z "$ONLY" ] && [ "$name" != preflight ] && [ "$name" != verify ]; then
         printf '\033[2m== %s: done %s (--redo to run again)\033[0m\n' "$name" "$(cat "$STATE/$name.done")"
         continue
     fi
@@ -591,7 +745,8 @@ for entry in "${STAGES[@]}"; do
         echo "   $name failed (exit $status)." | tee -a "$LOG"
         echo
         failed+=("$name")
-        [ "$optional" = yes ] || [ "$name" = desktop ] || {
+        [ "$optional" = yes ] || [ "$name" = desktop ] || [ "$name" = verify ] || {
+            [ "$MODE" != upgrade-apply ] || rollback "$UPGRADE_FROM" || true
             echo "Stopping here: later stages depend on '$name'. Fix the error above and run this again;"
             echo "finished stages are skipped."
             exit 1
@@ -600,14 +755,24 @@ for entry in "${STAGES[@]}"; do
 done
 
 echo
+verified=1
+for name in "${failed[@]}"; do [ "$name" = verify ] && verified=0; done
+if [ "$MODE" = upgrade-apply ] && [ "$verified" = 0 ]; then
+    rollback "$UPGRADE_FROM" || true
+fi
 if [ "${#failed[@]}" != 0 ]; then
     bold "Done, with ${#failed[@]} stage(s) to look at: ${failed[*]}"
     note "Run ./bootstrap.sh again to retry them (finished stages are skipped). Log: $LOG"
+elif [ "$MODE" = upgrade-apply ]; then
+    bold "Upgraded and verified."
+    note "The shell loads its code at login: log out and in for the new version of the shell."
+elif [ -z "$ONLY" ]; then
+    bold "Installed and verified."
 else
     bold "Done."
 fi
 [ "${#skipped[@]}" = 0 ] || note "skipped on request: ${skipped[*]}"
-if [ -z "$ONLY" ]; then
+if [ -z "$ONLY" ] && [ "$MODE" != upgrade-apply ]; then
     cat <<EOF
 
    Next:
