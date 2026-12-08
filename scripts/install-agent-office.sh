@@ -73,10 +73,18 @@ have_py() { PYTHONPATH="$PYDEPS" python3 -c "import ${PY_MODULES// /, }" 2>/dev/
 agy_signed_in() { agy models 2>/dev/null | grep -q '^gemini-'; }
 claude_signed_in() { claude auth status --json 2>/dev/null | python3 -c 'import json,sys; sys.exit(0 if json.load(sys.stdin).get("loggedIn") else 1)' 2>/dev/null; }
 server_up() { curl -fsS -o /dev/null "http://127.0.0.1:$PORT/api/state" 2>/dev/null; }
+# The agents' sandbox works: bwrap can make its user namespace. Ubuntu 24.04 on
+# refuses that to any program an AppArmor profile does not allow it to.
+sandbox_ok() { bwrap --ro-bind / / --unshare-user true 2>/dev/null; }
+BWRAP_PROFILE=/etc/apparmor.d/adaptive-bwrap
 
 check() {
     MISSING=0
     command -v bwrap >/dev/null && ok "bubblewrap (agent sandbox)" || need "bubblewrap: sudo apt install bubblewrap"
+    if command -v bwrap >/dev/null; then
+        sandbox_ok && ok "the sandbox can start" ||
+            need "the sandbox cannot start (AppArmor): scripts/install-agent-office.sh adds $BWRAP_PROFILE"
+    fi
     have_py && ok "Python packages" || need "Python packages ($PY_PACKAGES)"
     [ -e "$HOME/.local/share/applications/com.karthi.AgentOffice.desktop" ] && ok "launcher (app grid and dock)" || need "launcher: scripts/install-agent-office.sh"
     command -v agy >/dev/null && ok "agy $(agy --version 2>/dev/null)" || need "agy (Antigravity CLI)"
@@ -119,6 +127,17 @@ if ! command -v bwrap >/dev/null || ! command -v curl >/dev/null || ! python3 -m
         echo "   installing ${pkgs[*]} (sudo)"
         sudo apt-get install -y "${pkgs[@]}"
     fi
+fi
+# Ubuntu 24.04 on: allow bwrap, and nothing else, to make the user namespace
+# the agents' sandbox is built in (the same kind of profile Ubuntu gives its
+# own sandboxing tools).
+if ! sandbox_ok && [ "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null)" = 1 ]; then
+    echo "   allowing bwrap its user namespace: $BWRAP_PROFILE (sudo)"
+    printf '%s\n' 'abi <abi/4.0>,' 'include <tunables/global>' '' \
+        'profile adaptive-bwrap /usr/bin/bwrap flags=(unconfined) {' '  userns,' \
+        '  include if exists <local/adaptive-bwrap>' '}' | sudo tee "$BWRAP_PROFILE" >/dev/null
+    sudo apparmor_parser -r "$BWRAP_PROFILE"
+    sandbox_ok || echo "   ! the sandbox still cannot start; see docs/AGENT_OFFICE.md" >&2
 fi
 echo "   ok"
 

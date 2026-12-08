@@ -77,6 +77,12 @@ if [ -L "$HOME/.local/bin/office" ] && [[ "$(readlink "$HOME/.local/bin/office")
     run rm -f "$HOME/.local/bin/office"
     say "remove $HOME/.local/bin/office"
 fi
+# The AppArmor profile that let the office's sandbox (bwrap) start on 24.04+.
+if [ -f /etc/apparmor.d/adaptive-bwrap ]; then
+    run sudo apparmor_parser -R /etc/apparmor.d/adaptive-bwrap
+    run sudo rm -f /etc/apparmor.d/adaptive-bwrap
+    say "remove /etc/apparmor.d/adaptive-bwrap"
+fi
 
 echo "Keyboard shortcuts"
 # Only the adaptive-* slots: custom shortcuts you made yourself are kept.
