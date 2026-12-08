@@ -231,6 +231,8 @@ PACKAGES=(
     gir1.2-gtk-3.0 gir1.2-gtk-4.0 "gir1.2-gdkpixbuf-2.0" "?gir1.2-gnomedesktop-3.0" "?gir1.2-gtksource-4"
     "?gir1.2-handy-1" gir1.2-secret-1 gir1.2-vte-2.91 gir1.2-nm-1.0 "?gir1.2-nautilus-3.0"
     gir1.2-gstreamer-1.0 gir1.2-gst-plugins-base-1.0
+    # Cast's TV remote (libsoup 2.4 where the release has it, else 3.0)
+    "?gir1.2-soup-2.4" "?gir1.2-soup-3.0"
     # the shell's USB menu (26.04's desktop no longer brings it)
     gir1.2-gudev-1.0
     gstreamer1.0-plugins-base gstreamer1.0-plugins-good "gstreamer1.0-pulseaudio|gstreamer1.0-pipewire"
@@ -239,6 +241,9 @@ PACKAGES=(
     bubblewrap
     # Air builds libfreenect (the Kinect) from source
     cmake gcc pkg-config libusb-1.0-0-dev
+    # OpenCV for the system Python: Kinect Motion's scanner and the Kinect checks
+    # (the Air and Kinect services have their own in .local/air-venv)
+    python3-opencv
     # Play mode: frame times drawn inside the game (docs/MODES.md); Steam: mangohud %command%
     "?mangohud"
 )

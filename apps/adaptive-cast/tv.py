@@ -20,8 +20,26 @@ import urllib.request
 
 import gi
 
-gi.require_version("Soup", "2.4")
+# libsoup 2.4 where the release has it: GStreamer's HTTP source may load
+# libsoup 2 into this process, and the two cannot live in one. Ubuntu
+# releases without it (26.04 on) get 3.0.
+try:
+    gi.require_version("Soup", "2.4")
+    SOUP3 = False
+except ValueError:
+    gi.require_version("Soup", "3.0")
+    SOUP3 = True
 from gi.repository import GLib, Soup  # noqa: E402
+
+
+def websocket_connect(session, message, callback, data):
+    """session.websocket_connect_async, the same way on libsoup 2.4 and 3."""
+    if SOUP3:
+        # The TV's certificate is its own; 2.4 took that through ssl_strict.
+        message.connect("accept-certificate", lambda *_: True)
+        session.websocket_connect_async(message, None, None, GLib.PRIORITY_DEFAULT, None, callback, data)
+    else:
+        session.websocket_connect_async(message, None, None, None, callback, data)
 
 import prefs as saved  # noqa: E402
 
@@ -125,7 +143,8 @@ class Link:
         self.key = key
         self.log = log
         self.session = Soup.Session()
-        self.session.props.ssl_strict = False
+        if not SOUP3:
+            self.session.props.ssl_strict = False
         self.session.props.timeout = 6
         self.conn = None
         self.next_id = 0
@@ -145,7 +164,7 @@ class Link:
             return
         scheme, port = PORTS[index]
         message = Soup.Message.new("GET", f"{scheme}://{self.ip}:{port}/")
-        self.session.websocket_connect_async(message, None, None, None, self._opened, index)
+        websocket_connect(self.session, message, self._opened, index)
 
     def _opened(self, session, result, index):
         try:
@@ -222,7 +241,7 @@ class Link:
             if not path:
                 return
             message = Soup.Message.new("GET", path)
-            self.session.websocket_connect_async(message, None, None, None, pressed, None)
+            websocket_connect(self.session, message, pressed, None)
 
         def pressed(session, result, _data):
             try:
