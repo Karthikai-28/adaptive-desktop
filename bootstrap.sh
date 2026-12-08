@@ -565,6 +565,24 @@ upgrade_prepare() {
             rm -f "$STATE/$stage.done"
         done
     fi
+    # A package the new version added to the list and this machine has not
+    # got: the packages stage again. Only added ones, so a package the owner
+    # removed on purpose is not put back, and asked of dpkg, so there is no
+    # sudo when nothing is new.
+    local old_list added=() spec
+    old_list="$(git -C "$REPO" show "${UPGRADE_FROM:-HEAD}:bootstrap.sh" 2>/dev/null |
+        sed -n '/^PACKAGES=(/,/^)/p' | sed 's/#.*//' | tr ' \t' '\n\n' | tr -d '"' | grep -v '^PACKAGES=($\|^)$\|^$')"
+    for spec in "${PACKAGES[@]}"; do
+        grep -qxF -- "$spec" <<<"$old_list" || added+=("$spec")
+    done
+    if [ "${#added[@]}" -gt 0 ]; then
+        if ! resolve_packages "${added[@]}" >/dev/null 2>&1 ||
+            { [ "${#RESOLVED[@]}" -gt 0 ] &&
+              dpkg-query -W -f='${Status}\n' "${RESOLVED[@]}" 2>&1 | grep -qv '^install ok installed$'; }; then
+            note "the new version needs packages this machine does not have yet: ${added[*]}"
+            rm -f "$STATE/packages.done"
+        fi
+    fi
     # The new version's files, settings and checks, every time.
     for stage in desktop gnome verify; do
         rm -f "$STATE/$stage.done"
