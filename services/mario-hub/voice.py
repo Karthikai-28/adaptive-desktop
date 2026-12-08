@@ -14,11 +14,13 @@ Spotify": the hub's `complete` says so) after 0.6 s, with the words already reco
 second pass is needed. The recogniser is told the names of the installed apps (`vocabulary`), so it
 hears "Spotify" rather than "spot if I".
 """
+import array
 import asyncio
-import audioop
 import json
+import math
 import secrets
 import shutil
+import sys
 import time
 from pathlib import Path
 
@@ -35,6 +37,16 @@ def mic_argv():
     return ["parec", "--raw", "--format=s16le", "--rate=16000", "--channels=1", "--latency-msec=100"]
 
 
+
+def rms16(pcm):
+    """Loudness of signed 16-bit little-endian samples, as audioop.rms(pcm, 2) gave it
+    (audioop left Python in 3.13)."""
+    samples = array.array('h')
+    samples.frombytes(pcm[:len(pcm) // 2 * 2])
+    if sys.byteorder == 'big':
+        samples.byteswap()
+    return int(math.sqrt(sum(s * s for s in samples) / len(samples))) if samples else 0
+
 class Room:
     """How loud the room is without you, from what has been heard so far: its quietest tenth. A
     frame counts as speech when it is clearly louder than that (a fan or traffic is not speech),
@@ -47,7 +59,7 @@ class Room:
         self.floor = 0
 
     def feed(self, pcm):
-        self.heard.append(audioop.rms(pcm, 2))
+        self.heard.append(rms16(pcm))
         ranked = sorted(self.heard)           # the opening thump is loud: it cannot pass for the room
         self.floor = ranked[len(ranked) // 10]
 

@@ -13,7 +13,6 @@ Training asks for the phrase rules.SAMPLES times. A sample counts when recogniti
 phrase and nothing else, and it sounds like the samples before it.
 """
 import asyncio
-import audioop
 import collections
 import json
 import os

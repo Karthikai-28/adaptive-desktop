@@ -221,7 +221,6 @@ async def test_training(tmp):
 
 def real(voice_dir):
     """The real worker and models: every made-up voice is trained, then all of them say the phrase."""
-    import audioop
     import collections
     import numpy as np
     import sherpa_onnx
@@ -232,8 +231,9 @@ def real(voice_dir):
 
     def speak(text, who, speed=1.0):
         audio = tts.generate(text, sid=who, speed=speed)
-        pcm = (np.clip(np.array(audio.samples, dtype=np.float32), -1, 1) * 32767).astype('<i2').tobytes()
-        return audioop.ratecv(pcm, 2, 1, audio.sample_rate, 16000, None)[0]
+        samples = np.clip(np.array(audio.samples, dtype=np.float32), -1, 1)
+        at = np.arange(0, len(samples), audio.sample_rate / 16000)     # resample to 16 kHz
+        return (np.interp(at, np.arange(len(samples)), samples) * 32767).astype('<i2').tobytes()
 
     people = [int(x) for x in np.random.default_rng(7).choice(tts.num_speakers, 6, replace=False)]
     said = {who: {'train': [speak('Hey Mario.', who, s) for s in (1.0, 0.92, 1.08, 0.86)],
