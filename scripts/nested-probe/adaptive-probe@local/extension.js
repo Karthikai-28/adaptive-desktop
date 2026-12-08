@@ -31,14 +31,34 @@ const XML = `
   </interface>
 </node>`;
 
+// The Adaptive extension's modules, as `adaptive.extension`, `adaptive.shade`...
+// GNOME 42 keeps them on the extension's `imports`; GNOME 45+ loads ES
+// modules, and importing one again by its URL gives the instance the shell runs.
+async function adaptiveScope() {
+    const adaptive = Main.extensionManager.lookup('adaptive-shell@local');
+    if (!adaptive)
+        return null;
+    if (adaptive.imports)
+        return adaptive.imports;
+    const scope = {};
+    const files = adaptive.dir.enumerate_children('standard::name', Gio.FileQueryInfoFlags.NONE, null);
+    let info;
+    while ((info = files.next_file(null))) {
+        const name = info.get_name();
+        if (name.endsWith('.js') && !name.startsWith('_'))
+            scope[name.slice(0, -3)] = await import(adaptive.dir.get_child(name).get_uri());
+    }
+    return scope;
+}
+
 class Probe {
     EvalAsync([js], invocation) {
         const reply = value => invocation.return_value(new GLib.Variant('(s)', [value]));
         const fail = e => reply(JSON.stringify({ error: `${e}`, stack: e && e.stack ? e.stack : '' }));
         try {
-            const adaptive = Main.extensionManager.lookup('adaptive-shell@local');
             const body = new Function('Main', 'global', 'imports', 'adaptive', js);
-            Promise.resolve(body(Main, global, imports, adaptive ? adaptive.imports : null))
+            adaptiveScope()
+                .then(adaptive => body(Main, global, imports, adaptive))
                 .then(value => reply(JSON.stringify(value === undefined ? null : value)), fail);
         } catch (e) {
             fail(e);

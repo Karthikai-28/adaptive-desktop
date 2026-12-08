@@ -13,7 +13,11 @@
 #   scripts/verify-shell-nested.sh --extra F  also source F inside the sandbox (repeatable)
 #                                             (it can use check/call/shell_log)
 #
-# Needs xvfb-run, dbus-run-session and gnome-shell 42 (nested mode).
+# GNOME 42: a nested gnome-shell on Xvfb, with the source as it is. GNOME 45+
+# (Ubuntu 24.04, 26.04): a headless gnome-shell with a virtual monitor, with
+# the ES module build of the extension and the probe (build-shell-esm.py).
+#
+# Needs dbus-run-session and gnome-shell (and xvfb-run for GNOME 42).
 set -Euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -79,7 +83,8 @@ if [ "${INNER:-0}" = 1 ]; then
     python3 "$REPO/services/project-context/main.py" >"$SANDBOX/project-service.log" 2>&1 &
     SERVICE_PID=$!
 
-    gnome-shell --nested --wayland >"$SANDBOX/shell.log" 2>&1 &
+    # shellcheck disable=SC2086 # the outer part chose these for this GNOME
+    gnome-shell $SHELL_ARGS >"$SANDBOX/shell.log" 2>&1 &
     SHELL_PID=$!
     trap 'kill $SHELL_PID $SERVICE_PID 2>/dev/null' EXIT
 
@@ -93,7 +98,8 @@ if [ "${INNER:-0}" = 1 ]; then
     check $? "extension enabled and its bridge is on the bus"
 
     state="$(gnome-extensions info "$UUID" 2>/dev/null | sed -n 's/^ *State: //p')"
-    [ "$state" = "ENABLED" ]; check $? "extension state is ENABLED (is: ${state:-unknown})"
+    # GNOME 46 renamed the state ENABLED to ACTIVE.
+    [ "$state" = "ENABLED" ] || [ "$state" = "ACTIVE" ]; check $? "extension state is enabled (is: ${state:-unknown})"
     errors="$(extensions GetExtensionErrors "$UUID")"
     [ "$errors" = "(@as [],)" ]; check $? "extension reported no errors ($errors)"
 
@@ -108,6 +114,9 @@ if [ "${INNER:-0}" = 1 ]; then
 
     # ---------------------------------------------------------- probe
     [ "$(probe 'return 1 + 1')" = 2 ]; check $? "probe can see inside the shell"
+
+    # GNOME 42's system menu is the aggregate menu; 43+ has Quick Settings.
+    SYSTEM_MENU="$(probe "return Main.panel.statusArea.aggregateMenu ? 'aggregateMenu' : 'quickSettings'" | tr -d '"')"
 
     SLEEP='const sleep = ms => new Promise(r => imports.gi.GLib.timeout_add(0, ms, () => { r(); return false; }));'
     LABELS='const labels = a => { const out = []; (function walk(x) { if (x.get_text) out.push(x.get_text()); x.get_children().forEach(walk); })(a); return out; };'
@@ -190,20 +199,20 @@ print(",".join(str(b) for b in png))')"
     # A menu handler that calls a missing method fails the first time the
     # popup opens, so open every one of them.
     opened="$(probe "$SLEEP return (async () => { const out = {};
-        for (const name of ['adaptive-project', 'adaptive-usb', 'adaptive-tasks', 'adaptive-network', 'adaptive-ros', 'dateMenu', 'aggregateMenu']) {
+        for (const name of ['adaptive-project', 'adaptive-usb', 'adaptive-tasks', 'adaptive-network', 'adaptive-ros', 'dateMenu', '$SYSTEM_MENU']) {
             const menu = Main.panel.statusArea[name].menu;
             menu.open(); await sleep(900);
             out[name] = menu.isOpen; menu.close(); await sleep(300);
         }
         return out; })();")"
-    for name in adaptive-project adaptive-usb adaptive-tasks adaptive-network adaptive-ros dateMenu aggregateMenu; do
+    for name in adaptive-project adaptive-usb adaptive-tasks adaptive-network adaptive-ros dateMenu "$SYSTEM_MENU"; do
         [[ "$opened" == *"\"$name\":true"* ]]; check $? "menu opens: $name"
     done
     # The Control Center's dropdowns (Wi-Fi, Bluetooth, power, ...) are built
     # when first opened, each from a different file of the class.
     pages="$(probe "$SLEEP return (async () => {
         const cc = adaptive.extension._shell._controlCenter;
-        const menu = Main.panel.statusArea.aggregateMenu.menu;
+        const menu = Main.panel.statusArea['$SYSTEM_MENU'].menu;
         menu.open(); await sleep(800);
         const opened = [];
         for (const name of Object.keys(cc._pages)) {
@@ -405,12 +414,28 @@ fi
 
 # ----------------------------------------------------------------- outer
 
-for tool in xvfb-run dbus-run-session gnome-shell gdbus; do
+for tool in dbus-run-session gnome-shell gdbus; do
     if ! command -v "$tool" >/dev/null; then
         echo "SKIP nested shell: $tool is not installed"
         exit 0
     fi
 done
+GNOME_MAJOR="$(gnome-shell --version 2>/dev/null | grep -oE '[0-9]+' | head -1)"
+if [ "${GNOME_MAJOR:-0}" -ge 45 ]; then
+    # No nested mode to lean on (GNOME 49 removed it): a headless shell with a
+    # virtual monitor, which is what GNOME's own tests use.
+    SHELL_ARGS="--headless --virtual-monitor 1600x1000"
+    gnome-shell --help 2>&1 | grep -q -- '--wayland' && SHELL_ARGS="--wayland $SHELL_ARGS"
+    RUNNER=()
+elif [ "${GNOME_MAJOR:-0}" = 42 ]; then
+    command -v xvfb-run >/dev/null || { echo "SKIP nested shell: xvfb-run is not installed"; exit 0; }
+    SHELL_ARGS="--nested --wayland"
+    RUNNER=(xvfb-run -a -s "-screen 0 1600x1000x24")
+else
+    echo "SKIP nested shell: GNOME Shell ${GNOME_MAJOR:-?} has no Adaptive build"
+    exit 0
+fi
+export SHELL_ARGS
 
 SANDBOX="$(mktemp -d "${TMPDIR:-/tmp}/adaptive-nested.XXXXXX")"
 touch "$SANDBOX/.started"           # the run's start; the folder's own time moves as it fills
@@ -438,8 +463,17 @@ trap cleanup EXIT
 mkdir -p "$SANDBOX/home/.local/share/gnome-shell/extensions" "$SANDBOX/home/.config" \
     "$SANDBOX/home/.cache" "$SANDBOX/run"
 chmod 700 "$SANDBOX/run"
-cp -r "$REPO/shell/$UUID" "$SANDBOX/home/.local/share/gnome-shell/extensions/"
-cp -r "$REPO/scripts/nested-probe/$PROBE" "$SANDBOX/home/.local/share/gnome-shell/extensions/"
+if [ "$GNOME_MAJOR" -ge 45 ]; then
+    # The build this GNOME gets, as sync-shell.sh would install it.
+    for source in "$REPO/shell/$UUID" "$REPO/scripts/nested-probe/$PROBE"; do
+        "$REPO/scripts/build-shell-esm.py" --source "$source" --shell-version "$GNOME_MAJOR" \
+            --out "$SANDBOX/home/.local/share/gnome-shell/extensions" >/dev/null ||
+            { echo "FAIL the GNOME $GNOME_MAJOR build of $(basename "$source")"; exit 1; }
+    done
+else
+    cp -r "$REPO/shell/$UUID" "$SANDBOX/home/.local/share/gnome-shell/extensions/"
+    cp -r "$REPO/scripts/nested-probe/$PROBE" "$SANDBOX/home/.local/share/gnome-shell/extensions/"
+fi
 # The extension is a copy, as in a real install, so it finds the checkout's
 # scripts the way a real install does: from what install.sh records.
 mkdir -p "$SANDBOX/home/.config/adaptive-desktop"
@@ -452,7 +486,7 @@ env -u DCONF_PROFILE -u ADAPTIVE_REPO -u ADAPTIVE_DESKTOP_DIR -u WAYLAND_DISPLAY
     -u XDG_CACHE_HOME \
     HOME="$SANDBOX/home" SANDBOX="$SANDBOX" ADAPTIVE_NESTED_SANDBOX="$SANDBOX" INNER=1 \
     XDG_SESSION_TYPE=wayland XDG_RUNTIME_DIR="$SANDBOX/run" \
-    timeout 180 xvfb-run -a -s "-screen 0 1600x1000x24" \
+    timeout 240 "${RUNNER[@]}" \
     dbus-run-session -- "$0" --inner "${EXTRA_ARGS[@]}" >"$SANDBOX/session.log" 2>&1
 status=$?
 cat "$SANDBOX/results.txt" 2>/dev/null || echo "FAIL the sandbox session did not start (see session.log with --keep)"

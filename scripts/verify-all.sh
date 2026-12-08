@@ -99,6 +99,7 @@ step "Shell modules parse" shell_syntax
 step "Every this._method() is defined" quiet shell_methods
 step "What one shell module takes from another is exported" quiet python3 "$REPO/scripts/verify-shell-imports.py" "$SHELL_DIR"
 step "No undefined names in the shell" undefined_names
+step "Ubuntu releases: platform decisions, GNOME 45+ build, no removed GNOME API outside compat.js" quiet python3 "$REPO/scripts/verify-platform.py"
 step "Shell helpers (git, watchdog, battery, clipboard, drop-down)" quiet node "$REPO/scripts/verify-shell-helpers.js"
 step "Window rescue geometry" quiet node "$REPO/scripts/verify-window-rescue.js"
 step "Bottom dock source" quiet "$REPO/scripts/verify-bottom-dock.sh"
