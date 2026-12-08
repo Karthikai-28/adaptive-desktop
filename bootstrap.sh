@@ -227,12 +227,16 @@ PACKAGES=(
     gir1.2-gtk-3.0 gir1.2-gtk-4.0 "gir1.2-gdkpixbuf-2.0" "?gir1.2-gnomedesktop-3.0" "?gir1.2-gtksource-4"
     "?gir1.2-handy-1" gir1.2-secret-1 gir1.2-vte-2.91 gir1.2-nm-1.0 "?gir1.2-nautilus-3.0"
     gir1.2-gstreamer-1.0 gir1.2-gst-plugins-base-1.0
+    # the shell's USB menu (26.04's desktop no longer brings it)
+    gir1.2-gudev-1.0
     gstreamer1.0-plugins-base gstreamer1.0-plugins-good "gstreamer1.0-pulseaudio|gstreamer1.0-pipewire"
     gstreamer1.0-tools "?gstreamer1.0-x"
     # Agent Office's sandbox
     bubblewrap
     # Air builds libfreenect (the Kinect) from source
     cmake gcc pkg-config libusb-1.0-0-dev
+    # Play mode: frame times drawn inside the game (docs/MODES.md); Steam: mangohud %command%
+    "?mangohud"
 )
 
 # resolve_packages SPEC... -> RESOLVED=(names this release has); fails on a

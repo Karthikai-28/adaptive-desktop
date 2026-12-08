@@ -8,6 +8,9 @@
    through compat.js, where both answers live.
 3. The GNOME 45+ build is made and checked (scripts/build-shell-esm.py --check).
 4. The installer entry points parse (get.sh, bootstrap.sh, the command).
+5. Every GObject library the shell imports is either part of GNOME Shell
+   itself or installed by bootstrap.sh: one missing typelib stops the whole
+   extension from loading (26.04's desktop has no GUdev of its own).
 
 The real installs are scripts/verify-ubuntu-release.sh, in virtual machines.
 """
@@ -136,6 +139,27 @@ check(get.rstrip().endswith('main "$@"; exit $?'),
       "get.sh runs nothing until it has been read to its last line (safe to pipe into bash)")
 help_text = subprocess.run(["bash", str(REPO / "bootstrap.sh"), "--list"], capture_output=True, text=True).stdout
 check("verify " in help_text, "bootstrap.sh ends with a verify stage")
+
+# ------------------------------------------------------- shell typelibs
+# What gnome-shell's own package already depends on, on every release.
+WITH_SHELL = {"Clutter", "Cogl", "Meta", "Shell", "St", "Gio", "GLib", "GObject", "Graphene",
+              "Pango", "GdkPixbuf", "Soup", "Gvc", "Atk", "Cairo"}
+# Namespace -> the package that ships its typelib.
+GIR_PACKAGE = {"GUdev": "gir1.2-gudev-1.0", "NM": "gir1.2-nm-1.0", "Gtk": "gir1.2-gtk-3.0",
+               "Secret": "gir1.2-secret-1", "Gst": "gir1.2-gstreamer-1.0"}
+shell_dir = REPO / "shell/adaptive-shell@local"
+imported = set()
+for path in shell_dir.glob("*.js"):
+    text = path.read_text()
+    imported |= set(re.findall(r"imports\.gi\.([A-Za-z0-9]+)", text))
+    for names in re.findall(r"\{([^}]*)\}\s*=\s*imports\.gi\b", text):
+        imported |= {n.split(":")[0].strip() for n in names.split(",") if n.strip()}
+bootstrap = (REPO / "bootstrap.sh").read_text()
+packages = set(re.findall(r"[?\"]*([a-z0-9][a-z0-9.+-]+)", bootstrap.split("PACKAGES=(", 1)[1].split("\n)", 1)[0]))
+unknown = sorted(n for n in imported - WITH_SHELL if n not in GIR_PACKAGE)
+missing = sorted(n for n in imported - WITH_SHELL if n in GIR_PACKAGE and GIR_PACKAGE[n] not in packages)
+check(not unknown, f"every GObject library the shell imports is known to this check ({', '.join(unknown) or 'all'})")
+check(not missing, f"bootstrap.sh installs the typelib of every library the shell imports ({', '.join(missing) or 'all'})")
 
 print()
 print("Platform checks passed" if not failures else f"{failures} platform check(s) failed")
