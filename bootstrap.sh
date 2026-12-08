@@ -492,8 +492,9 @@ stage_verify() {
     local problems=0 status
     note "$PLATFORM_PRETTY ($PLATFORM_SUPPORT): GNOME $PLATFORM_GNOME, $PLATFORM_SESSION session, $PLATFORM_SHELL_BUILD shell build"
 
-    # Every part install.sh puts in place is there and current.
-    status="$("$REPO/install.sh" --status 2>&1)"
+    # Every part install.sh puts in place is there and current, read from the
+    # Adaptive session's settings database, where the desktop stage wrote them.
+    status="$(DCONF_PROFILE=adaptive "$REPO/install.sh" --status 2>&1)"
     printf '%s\n' "$status" | sed 's/^/   /'
     if grep -q '^  needed ' <<<"$status"; then
         warn "not everything is installed (the 'needed' lines above)"
@@ -568,7 +569,7 @@ rollback() {
     warn "the new version failed its checks; putting back $(git -C "$REPO" log -1 --format='%h %s' "$from")"
     # --keep refuses rather than overwrite a file with local changes.
     git -C "$REPO" reset --quiet --keep "$from" || { warn "could not move back: local changes are in the way"; return 1; }
-    "$REPO/install.sh" >>"$LOG" 2>&1 || warn "install.sh reported problems putting the old version back (log: $LOG)"
+    DCONF_PROFILE=adaptive "$REPO/install.sh" >>"$LOG" 2>&1 || warn "install.sh reported problems putting the old version back (log: $LOG)"
     note "rolled back. The next 'adaptive-desktop upgrade' tries the new version again."
 }
 
