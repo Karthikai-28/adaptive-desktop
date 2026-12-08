@@ -27,6 +27,7 @@ const Volume = imports.ui.status.volume;
 const Rfkill = imports.ui.status.rfkill;
 
 const Me = imports.misc.extensionUtils.getCurrentExtension();
+const Compat = Me.imports.compat;
 const CcUtil = Me.imports.ccUtil;
 const {
     NM,
@@ -97,9 +98,9 @@ var ControlCenter = class ControlCenter {
         if (this._attached)
             return;
 
-        const agg = Main.panel.statusArea.aggregateMenu;
+        const agg = Compat.systemMenu();
         if (!agg || !agg.menu || !agg.menu.box) {
-            log('[Adaptive Control Center] no aggregate menu; staying stock');
+            log('[Adaptive Control Center] no system menu; staying stock');
             return;
         }
 
@@ -589,7 +590,7 @@ var ControlCenter = class ControlCenter {
             vertical: true,
             x_expand: true,
         });
-        scroll.add_actor(list);
+        Compat.setScrollChild(scroll, list);
 
         if (settings) {
             const [panel, label] = settings;

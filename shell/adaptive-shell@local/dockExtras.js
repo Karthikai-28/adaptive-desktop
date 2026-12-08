@@ -381,7 +381,7 @@ function openDownloadsStack(button, menuManager, trackMenu) {
     const menu = new PopupMenu.PopupMenu(button, 0.5, St.Side.BOTTOM);
     menu.actor.add_style_class_name('adaptive-dock-popup');
     menu.box.add_style_class_name('adaptive-dock-stack-menu');
-    Main.uiGroup.add_actor(menu.actor);
+    Main.uiGroup.add_child(menu.actor);
     menu.actor.hide();
     menuManager.addMenu(menu);
     trackMenu(menu);

@@ -18,8 +18,18 @@ for icon in overview files apps workspaces search settings; do
   test -f "${SOURCE}/assets/dock/${icon}.svg"
 done
 
+# The live copy is the source on GNOME 42 and the ES module build on 45+.
+BUILT="$SOURCE"
+read -r build _ < <("$REPO/scripts/sync-shell.sh" --print 2>/dev/null) || build=legacy
+if [ "$build" = esm ]; then
+  BUILT="$(mktemp -d)"
+  trap 'rm -rf "$BUILT"' EXIT
+  "$REPO/scripts/build-shell-esm.py" --out "$BUILT" >/dev/null
+  BUILT="$BUILT/adaptive-shell@local"
+fi
+
 if [ -d "$LIVE" ]; then
-  for module in "${SOURCE}/"*.js "${SOURCE}/stylesheet.css"; do
+  for module in "${BUILT}/"*.js "${BUILT}/stylesheet.css"; do
     cmp -s "${module}" "${LIVE}/$(basename "${module}")" || {
       echo "Live extension differs from the repo ($(basename "${module}")): run scripts/sync-shell.sh"
       exit 1

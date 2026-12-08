@@ -26,6 +26,7 @@ const Main = imports.ui.main;
 const PanelMenu = imports.ui.panelMenu;
 
 const Me = imports.misc.extensionUtils.getCurrentExtension();
+const Compat = Me.imports.compat;
 const CC = Me.imports.ccUtil;
 
 const REFRESH_MS = 2000;
@@ -229,7 +230,7 @@ var TaskPanel = class TaskPanel {
             vertical: true,
             x_expand: true,
         });
-        this._scroll.add_actor(this._list);
+        Compat.setScrollChild(this._scroll, this._list);
         root.add_child(this._scroll);
 
         const footer = new St.BoxLayout({ style_class: 'adaptive-tasks-footer', x_expand: true });
@@ -249,7 +250,7 @@ var TaskPanel = class TaskPanel {
 
         // Just left of the USB panel, or of the system menu without it.
         const rightBox = Main.panel._rightBox;
-        const neighbour = Main.panel.statusArea['adaptive-usb'] || Main.panel.statusArea.aggregateMenu;
+        const neighbour = Main.panel.statusArea['adaptive-usb'] || Compat.systemMenu();
         const index = neighbour ? Math.max(0, rightBox.get_children().indexOf(neighbour.container)) : 0;
         Main.panel.addToStatusArea('adaptive-tasks', this._button, index, 'right');
 

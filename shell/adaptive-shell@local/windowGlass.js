@@ -26,6 +26,7 @@ const { Clutter, Cogl, GdkPixbuf, Gio, GLib, Meta, St } = imports.gi;
 const Main = imports.ui.main;
 
 const Me = imports.misc.extensionUtils.getCurrentExtension();
+const Compat = Me.imports.compat;
 
 const WM_CLASSES = new Set(['org.gnome.Nautilus', 'Org.gnome.Nautilus', 'Nautilus']);
 const RADIUS = 12;
@@ -246,7 +247,7 @@ var WindowGlass = class WindowGlass {
         const monitor = index >= 0 ? global.display.get_monitor_geometry(index) : frame;
         const x = frame.x - buffer.x;
         const y = frame.y - buffer.y;
-        const square = metaWindow.is_fullscreen() || metaWindow.get_maximized() !== 0;
+        const square = metaWindow.is_fullscreen() || Compat.isMaximized(metaWindow);
         const r = square ? 0 : Math.min(RADIUS, frame.width / 2, frame.height / 2);
         const w = frame.width, h = frame.height;
         const rects = [

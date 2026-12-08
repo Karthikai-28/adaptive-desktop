@@ -16,12 +16,12 @@
 
 const { Clutter, Gio, GLib, GUdev, St } = imports.gi;
 const Main = imports.ui.main;
-const MessageTray = imports.ui.messageTray;
 const PanelMenu = imports.ui.panelMenu;
 const Util = imports.misc.util;
 const ShellMountOperation = imports.ui.shellMountOperation;
 
 const Me = imports.misc.extensionUtils.getCurrentExtension();
+const Compat = Me.imports.compat;
 const CC = Me.imports.ccUtil;
 
 const REFRESH_DEBOUNCE_MS = 300;
@@ -209,12 +209,12 @@ var UsbPanel = class UsbPanel {
             vertical: true,
             x_expand: true,
         });
-        this._scroll.add_actor(this._list);
+        Compat.setScrollChild(this._scroll, this._list);
         this._root.add_child(this._scroll);
 
         // Just left of the system menu.
         const rightBox = Main.panel._rightBox;
-        const agg = Main.panel.statusArea.aggregateMenu;
+        const agg = Compat.systemMenu();
         const index = agg ? Math.max(0, rightBox.get_children().indexOf(agg.container)) : 0;
         Main.panel.addToStatusArea('adaptive-usb', this._button, index, 'right');
 
@@ -464,15 +464,11 @@ var UsbPanel = class UsbPanel {
     _notify(title, body) {
         try {
             if (!this._source) {
-                this._source = new MessageTray.Source('USB Devices', 'media-removable-symbolic');
-                this._source.connect('destroy', () => {
+                this._source = Compat.notificationSource('USB Devices', 'media-removable-symbolic', () => {
                     this._source = null;
                 });
-                Main.messageTray.add(this._source);
             }
-            const notification = new MessageTray.Notification(this._source, title, body);
-            notification.setTransient(true);
-            this._source.showNotification(notification);
+            Compat.showNotification(this._source, title, body, { transient: true });
         } catch (e) {
             logError(e, '[Adaptive USB] notification');
         }

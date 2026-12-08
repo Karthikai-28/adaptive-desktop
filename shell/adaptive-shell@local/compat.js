@@ -1,0 +1,111 @@
+// What differs between the GNOME Shell versions Adaptive runs on.
+//
+// The source is written for GNOME 42 (Ubuntu 22.04) and built for 45 and
+// later by scripts/build-shell-esm.py (Ubuntu 24.04: 46, 26.04: 50). The
+// build changes how modules load; this file is where an API GNOME changed is
+// answered, once, for every caller. On 42 each helper does exactly what the
+// code did before it existed.
+//
+// Which version changed what, so it can be checked against GNOME's porting
+// guides: 43 replaced the system menu with Quick Settings; 46 removed
+// add_actor/remove_actor (St.ScrollView takes its child with set_child),
+// renamed Shell.BlurEffect's sigma to radius (twice the value), and made
+// MessageTray sources and notifications take one object of properties; 49
+// dropped Meta.Window.get_maximized() and the flags of maximize/unmaximize.
+
+/* exported shellMajor, systemMenu, systemMenuName, setScrollChild, blurProps,
+   maximizeFlags, isMaximized, maximize, unmaximize, MAXIMIZED_BOTH,
+   notificationSource, showNotification */
+
+const { Meta } = imports.gi;
+const Config = imports.misc.config;
+const Main = imports.ui.main;
+const MessageTray = imports.ui.messageTray;
+
+var shellMajor = parseInt(`${Config.PACKAGE_VERSION}`.split('.')[0], 10) || 42;
+
+// ------------------------------------------------------------ system menu
+
+// GNOME 42's system menu (Wi-Fi, sound, power) is the aggregate menu; 43 and
+// later replaced it with Quick Settings. Both are a PanelMenu.Button with a
+// popup `menu` (whose `box` holds GNOME's sections) and an `_indicators` box
+// in the top bar, which is all Adaptive's Control Center uses.
+function systemMenuName() {
+    return Main.panel.statusArea.aggregateMenu ? 'aggregateMenu' : 'quickSettings';
+}
+
+function systemMenu() {
+    return Main.panel.statusArea.aggregateMenu || Main.panel.statusArea.quickSettings || null;
+}
+
+// --------------------------------------------------------------- actors
+
+function setScrollChild(scroll, child) {
+    if (shellMajor >= 46)
+        scroll.set_child(child);
+    else
+        scroll.add_actor(child);
+}
+
+// Shell.BlurEffect's strength: `sigma` until 45, `radius` (twice it) from 46.
+function blurProps(sigma) {
+    return shellMajor >= 46 ? { radius: sigma * 2 } : { sigma };
+}
+
+// ------------------------------------------------------------- windows
+
+var MAXIMIZED_BOTH = 3;    // Meta.MaximizeFlags.HORIZONTAL | VERTICAL
+
+// The flags a window is maximized in: 0, 1 (horizontally), 2 (vertically)
+// or 3 (both), as get_maximized() gave them before GNOME 49.
+function maximizeFlags(window) {
+    if (typeof window.get_maximized === 'function')
+        return window.get_maximized();
+    if (typeof window.get_maximize_flags === 'function')
+        return window.get_maximize_flags();
+    return window.is_maximized() ? MAXIMIZED_BOTH : 0;
+}
+
+function isMaximized(window) {
+    return maximizeFlags(window) !== 0;
+}
+
+function maximize(window) {
+    if (shellMajor >= 49)
+        window.maximize();
+    else
+        window.maximize(Meta.MaximizeFlags.BOTH);
+}
+
+function unmaximize(window) {
+    if (shellMajor >= 49)
+        window.unmaximize();
+    else
+        window.unmaximize(Meta.MaximizeFlags.BOTH);
+}
+
+// -------------------------------------------------------- notifications
+
+// A message tray source of our own, added to the tray. `onDestroy` runs when
+// GNOME destroys it (the last notification gone), as it did before.
+function notificationSource(title, iconName, onDestroy) {
+    const source = shellMajor >= 46
+        ? new MessageTray.Source({ title, iconName })
+        : new MessageTray.Source(title, iconName);
+    if (onDestroy)
+        source.connect('destroy', onDestroy);
+    Main.messageTray.add(source);
+    return source;
+}
+
+function showNotification(source, title, body, { transient = false } = {}) {
+    if (shellMajor >= 46) {
+        const notification = new MessageTray.Notification({ source, title, body, isTransient: transient });
+        source.addNotification(notification);
+        return notification;
+    }
+    const notification = new MessageTray.Notification(source, title, body);
+    notification.setTransient(transient);
+    source.showNotification(notification);
+    return notification;
+}

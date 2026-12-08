@@ -67,3 +67,6 @@ build/fingerprint-*
 .local/phonebox-*.json
 .local/dotnet10/
 .local/dotnet10-*
+
+# GNOME 45+ build of the shell extension (scripts/build-shell-esm.py)
+.local/shell-esm/

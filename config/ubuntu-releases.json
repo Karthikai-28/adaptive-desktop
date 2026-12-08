@@ -1,0 +1,10 @@
+{
+  "_comment": "Which Ubuntu releases Adaptive Desktop installs on, read by scripts/adaptive-platform.sh, bootstrap.sh and scripts/build-shell-esm.py. 'tested' means scripts/verify-ubuntu-release.sh passed on that release; a release newer than the newest listed is installed as 'untested' with the newest one's settings. Edit this file, not the scripts, when a release is added.",
+  "esm_shell_versions": [45, 46, 47, 48, 49, 50],
+  "releases": {
+    "22.04": {"codename": "jammy",    "gnome": 42, "shell_build": "legacy", "x11": true,  "files_fork": true,  "support": "tested"},
+    "24.04": {"codename": "noble",    "gnome": 46, "shell_build": "esm",    "x11": true,  "files_fork": false, "support": "tested"},
+    "26.04": {"codename": "resolute", "gnome": 50, "shell_build": "esm",    "x11": false, "files_fork": false, "support": "tested"}
+  },
+  "minimum": "22.04"
+}

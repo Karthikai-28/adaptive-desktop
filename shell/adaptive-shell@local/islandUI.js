@@ -671,9 +671,10 @@ var IslandOverlay = class IslandOverlay {
         // Optional Shell.BlurEffect
         if (Shell && Shell.BlurEffect) {
             try {
+                const Compat = _loadModule('compat');
                 this._blurEffect = new Shell.BlurEffect({
                     brightness: 0.75,
-                    sigma: 28,
+                    ...(Compat.blurProps ? Compat.blurProps(28) : { sigma: 28 }),
                     mode: Shell.BlurMode.BACKGROUND,
                 });
             } catch (e) {

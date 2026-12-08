@@ -23,6 +23,7 @@
 const { Gio, GLib, Meta, Shell } = imports.gi;
 const Main = imports.ui.main;
 const Me = imports.misc.extensionUtils.getCurrentExtension();
+const Compat = Me.imports.compat;
 const Util = Me.imports.adaptiveUtil;
 const AdaptivePaths = Me.imports.adaptivePaths;
 
@@ -137,7 +138,7 @@ var ProjectSnapshots = class ProjectSnapshots {
                 categories: info.get_categories() || '',
                 title: window.get_title() || '',
                 rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
-                maximized: window.get_maximized(),
+                maximized: Compat.maximizeFlags(window),
                 workspace: workspace.index(),
             });
             toClose.push(window);
@@ -300,8 +301,8 @@ var ProjectSnapshots = class ProjectSnapshots {
             const workspace = global.workspace_manager.get_workspace_by_index(entry.workspace);
             if (workspace)
                 window.change_workspace(workspace);
-            if (window.get_maximized())
-                window.unmaximize(Meta.MaximizeFlags.BOTH);
+            if (Compat.isMaximized(window))
+                Compat.unmaximize(window);
             const r = entry.rect;
             window.move_resize_frame(true, r.x, r.y, r.width, r.height);
             if (entry.maximized)

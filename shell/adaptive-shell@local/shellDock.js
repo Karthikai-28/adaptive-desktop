@@ -831,7 +831,7 @@ var ShellDock = class ShellDock {
 
         const menu = new PopupMenu.PopupMenu(button, 0.5, St.Side.BOTTOM);
         menu.actor.add_style_class_name('adaptive-dock-popup');
-        Main.uiGroup.add_actor(menu.actor);
+        Main.uiGroup.add_child(menu.actor);
         menu.actor.hide();
         this._dockMenuManager.addMenu(menu);
         this._dockMenus.push(menu);

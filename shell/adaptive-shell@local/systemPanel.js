@@ -11,6 +11,7 @@ const Main = imports.ui.main;
 const PanelMenu = imports.ui.panelMenu;
 
 const Me = imports.misc.extensionUtils.getCurrentExtension();
+const Compat = Me.imports.compat;
 const AdaptiveUtil = Me.imports.adaptiveUtil;
 const CC = Me.imports.ccUtil;
 const Sparkline = Me.imports.sparkline;
@@ -354,7 +355,7 @@ var SystemPanel = class SystemPanel {
             style_class: 'adaptive-shade-system',
             x_expand: true,
         });
-        this._scroll.add_actor(section);
+        Compat.setScrollChild(this._scroll, section);
         this._systemSection = section;
 
         this._buildMetrics(section);
@@ -365,7 +366,7 @@ var SystemPanel = class SystemPanel {
             Main.panel.statusArea['adaptive-network'] ||
             Main.panel.statusArea['adaptive-tasks'] ||
             Main.panel.statusArea['adaptive-usb'] ||
-            Main.panel.statusArea.aggregateMenu;
+            Compat.systemMenu();
         const index = neighbour ? Math.max(0, rightBox.get_children().indexOf(neighbour.container)) : 0;
         Main.panel.addToStatusArea('adaptive-system', this._button, index, 'right');
 

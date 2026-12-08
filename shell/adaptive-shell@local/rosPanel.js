@@ -22,6 +22,7 @@ const Main = imports.ui.main;
 const PanelMenu = imports.ui.panelMenu;
 
 const Me = imports.misc.extensionUtils.getCurrentExtension();
+const Compat = Me.imports.compat;
 const CC = Me.imports.ccUtil;
 const Sparkline = Me.imports.sparkline;
 const PackageWizard = Me.imports.rosPackageWizard;
@@ -327,7 +328,7 @@ var RosPanel = class RosPanel {
             vertical: true,
             x_expand: true,
         });
-        this._scroll.add_actor(this._list);
+        Compat.setScrollChild(this._scroll, this._list);
         root.add_child(this._scroll);
         // Below the list, so it stays in view however far the list is scrolled:
         // the topics picked for PlotJuggler, and Open.
@@ -338,7 +339,7 @@ var RosPanel = class RosPanel {
         const rightBox = Main.panel._rightBox;
         const neighbour = Main.panel.statusArea['adaptive-network'] ||
             Main.panel.statusArea['adaptive-tasks'] || Main.panel.statusArea['adaptive-usb'] ||
-            Main.panel.statusArea.aggregateMenu;
+            Compat.systemMenu();
         const index = neighbour ? Math.max(0, rightBox.get_children().indexOf(neighbour.container)) : 0;
         Main.panel.addToStatusArea('adaptive-ros', this._button, index, 'right');
 
@@ -1609,7 +1610,7 @@ var RosPanel = class RosPanel {
         const list = new St.BoxLayout({ vertical: true, x_expand: true });
         const scroll = new St.ScrollView({ style_class: 'adaptive-ros-options', x_expand: true,
             overlay_scrollbars: true, hscrollbar_policy: St.PolicyType.NEVER, vscrollbar_policy: St.PolicyType.AUTOMATIC });
-        scroll.add_actor(list);
+        Compat.setScrollChild(scroll, list);
         const fill = text => {
             list.destroy_all_children();
             for (const item of items.filter(i => `${i.name} ${i.path || ''}`.toLowerCase().includes(text.toLowerCase()))) {

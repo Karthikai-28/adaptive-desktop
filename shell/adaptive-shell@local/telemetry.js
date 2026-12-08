@@ -811,9 +811,9 @@ var Telemetry = class Telemetry {
     _sampleBattery() {
         // GNOME already keeps a UPower proxy alive for the panel indicator.
         // Reusing it means one less thing polling the battery.
-        const power = Main.panel.statusArea.aggregateMenu
-            ? Main.panel.statusArea.aggregateMenu._power
-            : null;
+        // GNOME 43+ has no aggregate menu; the power proxy is not reused there
+        // and the battery is read from sysfs below instead.
+        const power = Main.panel.statusArea.aggregateMenu?._power ?? null;
         const proxy = power ? power._proxy : null;
 
         if (proxy && proxy.IsPresent) {

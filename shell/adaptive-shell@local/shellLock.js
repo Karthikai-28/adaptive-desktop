@@ -9,6 +9,7 @@
 
 const { St, Gio, GLib, Clutter, Shell } = imports.gi;
 const Main = imports.ui.main;
+const Compat = imports.misc.extensionUtils.getCurrentExtension().imports.compat;
 
 const Pango = imports.gi.Pango;
 
@@ -131,7 +132,7 @@ var ShellLock = class ShellLock {
                 for (const widget of dialog._backgroundGroup) {
                     const effect = widget.get_effect('blur');
                     if (effect)
-                        effect.set({ brightness: 1.0, sigma: 0 });
+                        effect.set({ brightness: 1.0, ...Compat.blurProps(0) });
                 }
             };
             dialog._updateBackgroundEffects();

@@ -21,6 +21,7 @@ const Main = imports.ui.main;
 const PanelMenu = imports.ui.panelMenu;
 
 const Me = imports.misc.extensionUtils.getCurrentExtension();
+const Compat = Me.imports.compat;
 const CC = Me.imports.ccUtil;
 
 const HELPER = Me.dir.get_child('tools').get_child('network_info.py').get_path();
@@ -111,13 +112,13 @@ var NetworkPanel = class NetworkPanel {
             vertical: true,
             x_expand: true,
         });
-        this._scroll.add_actor(this._list);
+        Compat.setScrollChild(this._scroll, this._list);
         root.add_child(this._scroll);
 
         // Just left of Tasks (or of whatever is leftmost of ours).
         const rightBox = Main.panel._rightBox;
         const neighbour = Main.panel.statusArea['adaptive-tasks'] ||
-            Main.panel.statusArea['adaptive-usb'] || Main.panel.statusArea.aggregateMenu;
+            Main.panel.statusArea['adaptive-usb'] || Compat.systemMenu();
         const index = neighbour ? Math.max(0, rightBox.get_children().indexOf(neighbour.container)) : 0;
         Main.panel.addToStatusArea('adaptive-network', this._button, index, 'right');
 

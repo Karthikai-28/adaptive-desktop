@@ -24,6 +24,7 @@
 
 const { Gio, GLib, Meta, Shell } = imports.gi;
 const Main = imports.ui.main;
+const Compat = imports.misc.extensionUtils.getCurrentExtension().imports.compat;
 
 const PATH = '/org/adaptive/Shell';
 const XML = `
@@ -122,7 +123,7 @@ var ShellActions = class ShellActions {
             'app-grid': () => this._appGrid(),
             'search': () => this._search(),
             'notifications': () => this._toggleMenu('dateMenu'),
-            'control-center': () => this._toggleMenu('aggregateMenu'),
+            'control-center': () => this._toggleMenu(Compat.systemMenuName()),
             'workspace-left': () => this._workspace(Meta.MotionDirection.LEFT, false),
             'workspace-right': () => this._workspace(Meta.MotionDirection.RIGHT, false),
             'window-to-workspace-left': () => this._workspace(Meta.MotionDirection.LEFT, true),
@@ -193,15 +194,15 @@ var ShellActions = class ShellActions {
                 w.activate(time);
             },
             'close': () => w.delete(time),
-            'maximize': () => w.maximize(Meta.MaximizeFlags.BOTH),
+            'maximize': () => Compat.maximize(w),
             'minimize': () => w.minimize(),
             'fullscreen': () => (w.is_fullscreen() ? w.unmake_fullscreen() : w.make_fullscreen()),
             'tile-left': () => {
-                w.unmaximize(Meta.MaximizeFlags.BOTH);
+                Compat.unmaximize(w);
                 w.move_resize_frame(true, area.x, area.y, half, area.height);
             },
             'tile-right': () => {
-                w.unmaximize(Meta.MaximizeFlags.BOTH);
+                Compat.unmaximize(w);
                 w.move_resize_frame(true, area.x + half, area.y, area.width - half, area.height);
             },
             'center': () => {
@@ -291,7 +292,7 @@ var ShellActions = class ShellActions {
 
     _closeMenus() {
         Main.panel.statusArea.dateMenu?.menu.close();
-        Main.panel.statusArea.aggregateMenu?.menu.close();
+        Compat.systemMenu()?.menu.close();
     }
 
     _toggleMenu(name) {
@@ -300,7 +301,7 @@ var ShellActions = class ShellActions {
             return;
         if (Main.overview.visible)
             Main.overview.hide();
-        const other = name === 'dateMenu' ? 'aggregateMenu' : 'dateMenu';
+        const other = name === 'dateMenu' ? Compat.systemMenuName() : 'dateMenu';
         Main.panel.statusArea[other]?.menu.close();
         indicator.menu.toggle();
     }

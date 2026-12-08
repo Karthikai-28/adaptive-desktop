@@ -22,6 +22,7 @@ const { Gio, GLib, Meta } = imports.gi;
 const Main = imports.ui.main;
 
 const Me = imports.misc.extensionUtils.getCurrentExtension();
+const Compat = Me.imports.compat;
 const Util = Me.imports.adaptiveUtil;
 
 const CONFIG_PATH = GLib.build_filenamev(
@@ -194,8 +195,8 @@ var DropdownTerminal = class DropdownTerminal {
         const area = here.get_work_area_for_monitor(global.display.get_current_monitor());
         const rect = Util.dropdownRect(area, config.height);
         try {
-            if (window.get_maximized())
-                window.unmaximize(Meta.MaximizeFlags.BOTH);
+            if (Compat.isMaximized(window))
+                Compat.unmaximize(window);
             window.move_resize_frame(true, rect.x, rect.y, rect.width, rect.height);
             if (!window.is_above())
                 window.make_above();

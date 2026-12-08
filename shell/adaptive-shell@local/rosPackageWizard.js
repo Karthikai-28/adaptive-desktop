@@ -14,6 +14,7 @@ const Main = imports.ui.main;
 const ModalDialog = imports.ui.modalDialog;
 
 const Me = imports.misc.extensionUtils.getCurrentExtension();
+const Compat = Me.imports.compat;
 const Model = Me.imports.rosPackageModel;
 
 const WIDTH = 860;
@@ -65,7 +66,7 @@ function home(path) {
 function scroller(child) {
     const scroll = new St.ScrollView({ style_class: 'adaptive-ros-wizard-scroll', x_expand: true, y_expand: true,
         overlay_scrollbars: true, hscrollbar_policy: St.PolicyType.NEVER, vscrollbar_policy: St.PolicyType.AUTOMATIC });
-    scroll.add_actor(child);
+    Compat.setScrollChild(scroll, child);
     return scroll;
 }
 

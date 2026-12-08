@@ -37,3 +37,20 @@ adaptive_record_repo() {
     mkdir -p "$(dirname "$ADAPTIVE_LOCATOR")"
     printf '%s\n' "$ADAPTIVE_REPO" > "$ADAPTIVE_LOCATOR"
 }
+
+# adaptive_platform: set PLATFORM_* for this machine (release, GNOME version,
+# support level, which shell build and session it gets). See
+# scripts/adaptive_platform.py and config/ubuntu-releases.json.
+adaptive_platform() {
+    eval "$(python3 "$ADAPTIVE_REPO/scripts/adaptive_platform.py" --shell)"
+}
+
+# adaptive_session_entry: the installed Adaptive session entry (X11 or
+# Wayland, whichever this release uses), or nothing.
+adaptive_session_entry() {
+    local entry
+    for entry in /usr/share/xsessions/adaptive-desktop.desktop /usr/share/wayland-sessions/adaptive-desktop.desktop; do
+        [ -f "$entry" ] && { echo "$entry"; return 0; }
+    done
+    return 1
+}

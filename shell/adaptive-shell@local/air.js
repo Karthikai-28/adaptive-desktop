@@ -26,6 +26,7 @@ const Main = imports.ui.main;
 const PanelMenu = imports.ui.panelMenu;
 const PopupMenu = imports.ui.popupMenu;
 const Me = imports.misc.extensionUtils.getCurrentExtension();
+const Compat = Me.imports.compat;
 const Tokens = Me.imports.designTokens;
 
 const BUS_NAME = 'org.adaptive.Air';
@@ -383,8 +384,8 @@ var Air = class Air {
             this._showToast('Nothing to grab here');
             return;
         }
-        if (w.get_maximized())
-            w.unmaximize(Meta.MaximizeFlags.BOTH);
+        if (Compat.isMaximized(w))
+            Compat.unmaximize(w);
         w.activate(global.get_current_time());
         const r = w.get_frame_rect();
         const inside = px >= r.x && px < r.x + r.width && py >= r.y && py < r.y + r.height;
@@ -467,14 +468,14 @@ var Air = class Air {
         const area = Main.layoutManager.getWorkAreaForMonitor(w.get_monitor());
         const half = Math.round(area.width / 2);
         if (direction === 'up') {
-            w.maximize(Meta.MaximizeFlags.BOTH);
+            Compat.maximize(w);
             this._showToast('Maximised');
         } else if (direction === 'down') {
             w.minimize();
             this._showToast('Minimised');
         } else {
-            if (w.get_maximized())
-                w.unmaximize(Meta.MaximizeFlags.BOTH);
+            if (Compat.isMaximized(w))
+                Compat.unmaximize(w);
             const x = direction === 'left' ? area.x : area.x + half;
             w.move_resize_frame(true, x, area.y, half, area.height);
             this._showToast(direction === 'left' ? '←  Left half' : 'Right half  →');
