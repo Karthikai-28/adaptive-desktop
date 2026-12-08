@@ -1040,8 +1040,9 @@ def link_base(gtk3):
     link = gtk3 / "gtk.gresource"
 
     if not BASE_RESOURCE.exists():
-        if link.is_symlink():
-            link.unlink()
+        # The link is tracked by git: deleting it would leave the checkout
+        # changed and stop the next upgrade's fast-forward. A link to a base
+        # that is not installed (yet) does nothing, which is all that is needed.
         return False
 
     if link.is_symlink() or link.exists():
