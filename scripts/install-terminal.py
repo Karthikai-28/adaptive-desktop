@@ -222,7 +222,13 @@ Exec="{BIN / 'adaptive-agent'}" {agent} --new
             # A stale cache hides the agents' new icons.
             subprocess.run(["gtk-update-icon-cache", "-q", "-f", "-t", str(DATA / "icons/hicolor")], check=False)
         # Apply to both this Adaptive session and the normal Ubuntu user profile.
+        # Before the session stage has made the Adaptive profile there is no
+        # Adaptive database to write to; install.sh's terminal part, run again
+        # by the desktop stage after it, sets it there.
+        adaptive_profile = Path("/etc/dconf/profile/adaptive").exists()
         for profile_name in ("adaptive", None):
+            if profile_name and not adaptive_profile:
+                continue
             env = dict(os.environ)
             if profile_name:
                 env["DCONF_PROFILE"] = profile_name
