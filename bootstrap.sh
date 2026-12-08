@@ -231,6 +231,8 @@ PACKAGES=(
     gstreamer1.0-tools "?gstreamer1.0-x"
     # Agent Office's sandbox
     bubblewrap
+    # Air builds libfreenect (the Kinect) from source
+    cmake gcc pkg-config libusb-1.0-0-dev
 )
 
 # resolve_packages SPEC... -> RESOLVED=(names this release has); fails on a
