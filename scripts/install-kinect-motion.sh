@@ -51,6 +51,15 @@ check() {
     else printf '  optional %s\n' "Kinect Pad: scripts/install-kinect-motion.sh --pad (sudo once)"; fi
 }
 
+if "$REPO/scripts/install-air.sh" --status 2>/dev/null | grep -q '^  skipped'; then
+    if [ "$MODE" = status ]; then
+        printf '  skipped  %s\n' "runs on Air, which this release leaves out"
+    else
+        echo "Kinect Motion is left out on this release: it runs on Air, which is left out."
+    fi
+    exit 0
+fi
+
 if [ "$MODE" = status ]; then
     check
     exit $((MISSING > 0))

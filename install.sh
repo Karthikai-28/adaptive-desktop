@@ -200,11 +200,19 @@ status_agent_office() {
 }
 
 status_air() {
-    "$S/install-air.sh" --status | sed -n 's/^  needed   //p' | paste -sd ';' -
+    local out skipped
+    out="$("$S/install-air.sh" --status)"
+    skipped="$(sed -n 's/^  skipped  //p' <<<"$out")"
+    [ -z "$skipped" ] || { echo "skipped: $skipped"; return; }
+    sed -n 's/^  needed   //p' <<<"$out" | paste -sd ';' -
 }
 
 status_motion() {
-    "$S/install-kinect-motion.sh" --status | sed -n 's/^  needed   //p' | paste -sd ';' -
+    local out skipped
+    out="$("$S/install-kinect-motion.sh" --status)"
+    skipped="$(sed -n 's/^  skipped  //p' <<<"$out")"
+    [ -z "$skipped" ] || { echo "skipped: $skipped"; return; }
+    sed -n 's/^  needed   //p' <<<"$out" | paste -sd ';' -
 }
 
 status_mario() {

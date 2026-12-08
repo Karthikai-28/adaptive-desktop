@@ -100,6 +100,20 @@ else:
     print("  note     Kinect " + p["model"] + ": " + p["advice"])'
 }
 
+# Air tracks hands with mediapipe.solutions, which MediaPipe last built for
+# Python 3.12 (0.10.21); later releases dropped it. Where python3 is newer
+# (Ubuntu 25.04 on) Air is left out until it moves to the Tasks API.
+PYTHON_NOW="$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
+if ! python3 -c 'import sys; sys.exit(sys.version_info[:2] > (3, 12))'; then
+    reason="needs Python 3.12 or older for MediaPipe's hand tracking; this release has $PYTHON_NOW"
+    if [ "$MODE" = status ]; then
+        printf '  skipped  %s\n' "$reason"
+    else
+        echo "Air is left out on this release: it $reason (docs/AIR.md)."
+    fi
+    exit 0
+fi
+
 if [ "$MODE" = status ]; then
     check
     exit $((MISSING > 0))
