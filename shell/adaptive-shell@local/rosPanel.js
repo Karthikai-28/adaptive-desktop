@@ -24,6 +24,7 @@ const PanelMenu = imports.ui.panelMenu;
 const Me = imports.misc.extensionUtils.getCurrentExtension();
 const Compat = Me.imports.compat;
 const CC = Me.imports.ccUtil;
+const Glass = Me.imports.windowGlass;
 const Sparkline = Me.imports.sparkline;
 const PackageWizard = Me.imports.rosPackageWizard;
 
@@ -276,6 +277,7 @@ var RosPanel = class RosPanel {
         this._button.add_child(this._icon);
 
         this._button.menu.box.add_style_class_name('adaptive-cc-menu');
+        Glass.Surfaces.add(this._button.menu.box);    // forgotten with the button
         const root = new St.BoxLayout({
             style_class: 'adaptive-cc adaptive-ros',
             vertical: true,

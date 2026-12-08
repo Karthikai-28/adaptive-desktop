@@ -17,6 +17,7 @@ const ExtensionUtils = imports.misc.extensionUtils;
 const Me = ExtensionUtils.getCurrentExtension();
 const Motion = Me.imports.designTokens;
 const DockExtras = Me.imports.dockExtras;
+const Glass = Me.imports.windowGlass;
 
 var ShellDock = class ShellDock {
     // Where a window minimises to: its app's icon on the dock of the screen it
@@ -118,6 +119,7 @@ var ShellDock = class ShellDock {
         );
         showApps.add_style_class_name('adaptive-show-apps-button');
         rail.add_child(showApps);
+        Glass.Surfaces.add(rail);       // forgotten when the rail is destroyed
 
         const dock = {
             index, rail, appsBox, showApps, downloads, trash,

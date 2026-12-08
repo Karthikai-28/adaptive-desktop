@@ -3881,3 +3881,23 @@
 .adaptive-cc-mode-name {
     font-size: 11px;
 }
+
+/* ===== Glass on the shell's floating surfaces =====
+ *
+ * windowGlass.js (Surfaces) gives the dock, the island's card and the Control Center family the
+ * wallpaper picture blurred once and tinted, as an inline background image lined up with the
+ * screen, and this class. The picture is the surface; its own colour above is what shows without
+ * one. The top edge is lighter: light falling on a pane of glass.
+ */
+
+.adaptive-rail.adaptive-glass,
+.adaptive-island-overlay.adaptive-glass,
+.popup-menu-content.adaptive-cc-menu.adaptive-glass {
+    border-top-color: $white/32;
+}
+
+/* Only the outer shadow: over a background picture St draws the dock's inset highlight as a veil
+   across the whole pane (about 3% white), which would lighten the glass behind the text. */
+.adaptive-rail.adaptive-glass {
+    box-shadow: 0 10px 30px $black/24;
+}

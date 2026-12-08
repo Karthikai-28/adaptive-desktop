@@ -19,14 +19,25 @@
 // The window's corners are rounded and a rectangle would show past them, so the picture is drawn
 // as three bands: a strip between the top corners, the body, and a strip between the bottom
 // corners. Each band clips a child that is the size of the monitor.
+//
+// The shell's own floating surfaces (the dock, the island's card, the Control Center and its
+// sibling menus) are glass too: `Surfaces.add(actor)`. They are St widgets with rounded corners and
+// laid-out children, so they cannot carry bands; St draws the picture itself as the widget's
+// background image, positioned so it lines up with the screen, and clips it to the corners. St
+// lays no colour over a background image, so the helper also makes a tinted copy of the picture:
+// the glass token's colour at the first strength that keeps secondary text at 4.5:1 over the
+// picture's lightest part (tools/glass_wallpaper.py). St redraws that background only when the
+// surface's size or place changes, on the CPU, about 0.1 ms for the dock; nothing per frame.
+// The command palette is a GTK window and reads the same picture (apps/adaptive-command).
 
-/* exported WindowGlass, glassPath */
+/* exported WindowGlass, Surfaces, glassPath, shellGlassPath */
 
 const { Clutter, Cogl, GdkPixbuf, Gio, GLib, Meta, St } = imports.gi;
 const Main = imports.ui.main;
 
 const Me = imports.misc.extensionUtils.getCurrentExtension();
 const Compat = Me.imports.compat;
+const Tokens = Me.imports.designTokens;
 
 const WM_CLASSES = new Set(['org.gnome.Nautilus', 'Org.gnome.Nautilus', 'Nautilus']);
 const RADIUS = 12;
@@ -36,6 +47,171 @@ const BACKGROUND_SCHEMA = 'org.gnome.desktop.background';
 function glassPath() {
     return GLib.build_filenamev([GLib.get_user_cache_dir(), 'adaptive-desktop', 'glass.png']);
 }
+
+// The shell's tinted copy. The name carries a digest of what it was made from: St keeps a picture
+// it has read for as long as the shell runs, so a new picture needs a new name.
+function shellGlassPath(key) {
+    return GLib.build_filenamev([GLib.get_user_cache_dir(), 'adaptive-desktop', `glass-shell-${key}.png`]);
+}
+
+function shellGlassKey(source, width, height) {
+    const what = JSON.stringify([source, width, height, Tokens.GLASS.tint, Tokens.GLASS.alphas,
+        Tokens.COLOR['text.secondary']]);
+    return GLib.compute_checksum_for_string(GLib.ChecksumType.SHA1, what, -1).slice(0, 12);
+}
+
+// Where an actor rests on the stage: its allocations added up, so a surface caught in the middle
+// of a slide or a fade (translation) gets the picture for where it is going to be.
+function restingPosition(actor) {
+    let x = 0, y = 0;
+    for (let a = actor; a && a !== global.stage; a = a.get_parent()) {
+        const box = a.get_allocation_box();
+        x += box.x1;
+        y += box.y1;
+    }
+    return [x, y];
+}
+
+var SurfaceGlass = class SurfaceGlass {
+    constructor() {
+        this._surfaces = new Map();
+        this._uri = null;
+        this._pending = 0;
+    }
+
+    // The tinted picture, or null: then every surface goes back to its stylesheet colour.
+    setPicture(path) {
+        const uri = path ? Gio.File.new_for_path(path).get_uri() : null;
+        if (uri === this._uri)
+            return;
+        this._uri = uri;
+        for (const actor of this._surfaces.keys())
+            this._queue(actor);
+    }
+
+    picture() {
+        return this._uri;
+    }
+
+    has(actor) {
+        return this._surfaces.has(actor);
+    }
+
+    add(actor) {
+        if (!actor || this._surfaces.has(actor))
+            return;
+        const entry = { ids: [], ancestors: [], style: null, dirty: false };
+        this._surfaces.set(actor, entry);
+        entry.ids.push(actor.connect('notify::allocation', () => this._queue(actor)));
+        entry.ids.push(actor.connect('parent-set', () => {
+            this._hookAncestors(actor, entry);
+            this._queue(actor);
+        }));
+        entry.ids.push(actor.connect('destroy', () => this._forget(actor, false)));
+        this._hookAncestors(actor, entry);
+        this._queue(actor);
+    }
+
+    remove(actor) {
+        this._forget(actor, true);
+    }
+
+    clear() {
+        for (const actor of [...this._surfaces.keys()])
+            this._forget(actor, true);
+        if (this._pending) {
+            GLib.source_remove(this._pending);
+            this._pending = 0;
+        }
+        this._uri = null;
+    }
+
+    // A menu's box rests where its popup is put: the ancestors' moves count too. The chain stops at
+    // the layout manager's group, which never moves.
+    _hookAncestors(actor, entry) {
+        this._unhookAncestors(entry);
+        const top = Main.layoutManager.uiGroup;
+        for (let a = actor.get_parent(); a && a !== global.stage && a !== top; a = a.get_parent())
+            entry.ancestors.push([a, a.connect('notify::allocation', () => this._queue(actor))]);
+    }
+
+    _unhookAncestors(entry) {
+        for (const [a, id] of entry.ancestors) {
+            try {
+                a.disconnect(id);
+            } catch (e) {}      // an ancestor already gone took its handlers with it
+        }
+        entry.ancestors = [];
+    }
+
+    _forget(actor, restyle) {
+        const entry = this._surfaces.get(actor);
+        if (!entry)
+            return;
+        this._surfaces.delete(actor);
+        this._unhookAncestors(entry);
+        for (const id of entry.ids)
+            actor.disconnect(id);
+        if (restyle) {
+            if (entry.style !== null)
+                actor.set_style(null);
+            actor.remove_style_class_name('adaptive-glass');
+        }
+    }
+
+    // A new style during an allocation would ask for another layout inside this one, so the
+    // surfaces are restyled together just after it, before the next frame is drawn.
+    _queue(actor) {
+        const entry = this._surfaces.get(actor);
+        if (!entry)
+            return;
+        entry.dirty = true;
+        if (this._pending)
+            return;
+        this._pending = GLib.idle_add(GLib.PRIORITY_HIGH_IDLE, () => {
+            this._pending = 0;
+            for (const [each, e] of this._surfaces) {
+                if (e.dirty) {
+                    e.dirty = false;
+                    this._apply(each, e);
+                }
+            }
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _apply(actor, entry) {
+        if (!this._uri) {
+            if (entry.style !== null) {
+                entry.style = null;
+                actor.set_style(null);
+            }
+            actor.remove_style_class_name('adaptive-glass');
+            return;
+        }
+        const [x, y] = restingPosition(actor);
+        const cx = x + actor.width / 2, cy = y + actor.height / 2;
+        const monitors = Main.layoutManager.monitors || [];
+        const monitor = monitors.find(m => cx >= m.x && cx < m.x + m.width && cy >= m.y && cy < m.y + m.height) ||
+            Main.layoutManager.primaryMonitor;
+        if (!monitor)
+            return;
+        // Stage pixels to style pixels (St multiplies the second by the scale factor).
+        const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor || 1;
+        const px = value => `${Math.round(value / scale)}px`;
+        const style = `background-image: url("${this._uri}"); ` +
+            `background-size: ${px(monitor.width)} ${px(monitor.height)}; ` +
+            `background-position: ${px(monitor.x - x)} ${px(monitor.y - y)};`;
+        if (style !== entry.style) {
+            entry.style = style;
+            actor.set_style(style);
+        }
+        actor.add_style_class_name('adaptive-glass');
+    }
+};
+
+// One for the whole shell: the dock, the island and the menus add their surfaces to it.
+var Surfaces = new SurfaceGlass();
 
 var WindowGlass = class WindowGlass {
     constructor() {
@@ -77,6 +253,7 @@ var WindowGlass = class WindowGlass {
         for (const metaWindow of [...this._windows.keys()])
             this._forget(metaWindow);
         this._image = null;
+        Surfaces.setPicture(null);
     }
 
     // ---- the picture ---------------------------------------------------------------------
@@ -98,7 +275,10 @@ var WindowGlass = class WindowGlass {
         if (!this._settings)
             return;
         const source = this._wallpaper();
-        const exists = GLib.file_test(glassPath(), GLib.FileTest.IS_REGULAR);
+        const monitor = Main.layoutManager.primaryMonitor;
+        const exists = GLib.file_test(glassPath(), GLib.FileTest.IS_REGULAR) && !!monitor &&
+            GLib.file_test(shellGlassPath(shellGlassKey(source, monitor.width, monitor.height)),
+                GLib.FileTest.IS_REGULAR);
         if (!source || (source === this._source && exists && !force))
             return;
         if (this._making) {
@@ -106,14 +286,15 @@ var WindowGlass = class WindowGlass {
             this._again = true;
             return;
         }
-        const monitor = Main.layoutManager.primaryMonitor;
         if (!monitor)
             return;
+        const shellPath = shellGlassPath(shellGlassKey(source, monitor.width, monitor.height));
         const tool = Me.dir.get_child('tools').get_child('glass_wallpaper.py').get_path();
         let proc;
         try {
             proc = Gio.Subprocess.new(
-                ['/usr/bin/python3', tool, source, `${monitor.width}`, `${monitor.height}`, glassPath()],
+                ['/usr/bin/python3', tool, source, `${monitor.width}`, `${monitor.height}`, glassPath(),
+                    shellPath, Tokens.GLASS.tint, Tokens.COLOR['text.secondary'], Tokens.GLASS.alphas.join(',')],
                 Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE);
         } catch (e) {
             logError(e, 'Adaptive glass: could not start the backdrop helper');
@@ -142,7 +323,35 @@ var WindowGlass = class WindowGlass {
         });
     }
 
+    // The shell's picture for the wallpaper and screen as they are now, if it has been made; older
+    // ones are deleted (St has read the one it shows and does not need the file again).
+    _loadShell() {
+        const source = this._settings ? this._wallpaper() : '';
+        const monitor = Main.layoutManager.primaryMonitor;
+        if (!source || !monitor)
+            return;
+        const path = shellGlassPath(shellGlassKey(source, monitor.width, monitor.height));
+        if (!GLib.file_test(path, GLib.FileTest.IS_REGULAR))
+            return;
+        Surfaces.setPicture(path);
+        const name = GLib.path_get_basename(path);
+        const dir = Gio.File.new_for_path(GLib.path_get_dirname(path));
+        try {
+            const children = dir.enumerate_children('standard::name', Gio.FileQueryInfoFlags.NONE, null);
+            let info;
+            while ((info = children.next_file(null))) {
+                const other = info.get_name();
+                if (other !== name && other.startsWith('glass-shell-') && other.endsWith('.png'))
+                    dir.get_child(other).delete(null);
+            }
+            children.close(null);
+        } catch (e) {
+            logError(e, 'Adaptive glass: could not tidy old shell pictures');
+        }
+    }
+
     _load() {
+        this._loadShell();
         const path = glassPath();
         if (!GLib.file_test(path, GLib.FileTest.IS_REGULAR))
             return;

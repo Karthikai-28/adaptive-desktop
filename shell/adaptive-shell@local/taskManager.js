@@ -28,6 +28,7 @@ const PanelMenu = imports.ui.panelMenu;
 const Me = imports.misc.extensionUtils.getCurrentExtension();
 const Compat = Me.imports.compat;
 const CC = Me.imports.ccUtil;
+const Glass = Me.imports.windowGlass;
 
 const REFRESH_MS = 2000;
 const TERM_GRACE_MS = 3000;
@@ -196,6 +197,7 @@ var TaskPanel = class TaskPanel {
         }));
 
         this._button.menu.box.add_style_class_name('adaptive-cc-menu');
+        Glass.Surfaces.add(this._button.menu.box);    // forgotten with the button
         const root = new St.BoxLayout({
             style_class: 'adaptive-cc adaptive-tasks',
             vertical: true,

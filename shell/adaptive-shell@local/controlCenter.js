@@ -29,6 +29,7 @@ const Rfkill = imports.ui.status.rfkill;
 const Me = imports.misc.extensionUtils.getCurrentExtension();
 const Compat = Me.imports.compat;
 const CcUtil = Me.imports.ccUtil;
+const Glass = Me.imports.windowGlass;
 const {
     NM,
     LIST_MAX_HEIGHT,
@@ -263,8 +264,10 @@ var ControlCenter = class ControlCenter {
         }
         this._stock = [];
 
-        if (this._menu && this._menu.box)
+        if (this._menu && this._menu.box) {
             this._menu.box.remove_style_class_name('adaptive-cc-menu');
+            Glass.Surfaces.remove(this._menu.box);      // the stock menu stays: give it back plain
+        }
 
         if (this._root) {
             this._root.destroy();
@@ -296,10 +299,14 @@ var ControlCenter = class ControlCenter {
             this._setVisible(record.actor, ours ? false : record.visible);
 
         this._root.visible = ours;
-        if (ours)
+        // The lock screen's menu is GNOME's own, without the glass.
+        if (ours) {
             this._menu.box.add_style_class_name('adaptive-cc-menu');
-        else
+            Glass.Surfaces.add(this._menu.box);
+        } else {
             this._menu.box.remove_style_class_name('adaptive-cc-menu');
+            Glass.Surfaces.remove(this._menu.box);
+        }
     }
 
     _closeMenu() {

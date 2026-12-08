@@ -113,6 +113,7 @@ step "Glance: reading Mario's hub" quiet python3 "$REPO/scripts/verify-glance.py
 step "Modes: on, off, straight across, by hand, after a crash" quiet node "$REPO/scripts/verify-modes.js"
 step "HUD: load, git, last check, AI limit" quiet node "$REPO/scripts/verify-hud.js"
 step "HUD: the terminal's check hook in a real zsh" quiet python3 "$REPO/scripts/verify-hud-hook.py"
+step "Glass: the shell's tinted wallpaper picture and its contrast" quiet python3 "$REPO/scripts/verify-glass.py"
 step "Screen text contrast and enlargement" quiet /usr/bin/python3 -s "$REPO/scripts/verify-screen-text-image.py"
 step "Python parses" python_syntax
 step "Shell scripts have no errors" shell_scripts
