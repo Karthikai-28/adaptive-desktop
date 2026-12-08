@@ -98,6 +98,7 @@ var ShellActions = class ShellActions {
         this._snapshots = services.snapshots || null;
         this._screenText = services.screenText || null;
         this._dropdown = services.dropdown || null;
+        this._glance = services.glance || null;
         this._rosNewPackage = services.rosNewPackage || null;
     }
 
@@ -129,6 +130,7 @@ var ShellActions = class ShellActions {
             'window-to-workspace-left': () => this._workspace(Meta.MotionDirection.LEFT, true),
             'window-to-workspace-right': () => this._workspace(Meta.MotionDirection.RIGHT, true),
             'dropdown-terminal': () => this._dropdown && this._dropdown.toggle(),
+            'glance': () => this._glance && this._glance(),
             'ros-new-package': () => this._rosNewPackage && this._rosNewPackage(),
         }[action];
 

@@ -51,6 +51,7 @@ const ShellDockAutohide = Me.imports.shellDockAutohide;
 const ShellDisplays = Me.imports.shellDisplays;
 const Air = Me.imports.air;
 const ShelfDrop = Me.imports.shelfDrop;
+const Glance = Me.imports.glance;
 
 // `var`, so the nested-shell check's probe can reach the running shell object
 // (a GJS module exports `var`, not `let`). Nothing else reads it.
@@ -97,6 +98,8 @@ class AdaptiveShellV16 {
         this._air = null;
         // Opens the Shelf under the island while a file is dragged to it.
         this._shelfDrop = null;
+        // Glance (Super+I): the day's cards under the island.
+        this._glance = null;
         // Palette bridge services and the top-bar project hub.
         this._clipboardHistory = null;
         this._snapshots = null;
@@ -319,6 +322,7 @@ class AdaptiveShellV16 {
         this._installShelfDrop();
         this._installProjectIndicator();
         this._installDynamicIsland();
+        this._installGlance();
         this._installRail();
         this._minimizeFx = new MinimizeEffect.GenieMinimize(w => this._dockIconRect(w));
         this._minimizeFx.attach();
@@ -598,6 +602,11 @@ class AdaptiveShellV16 {
         if (this._shelfDrop) {
             this._shelfDrop.detach();
             this._shelfDrop = null;
+        }
+
+        if (this._glance) {
+            this._glance.destroy();
+            this._glance = null;
         }
 
         if (this._shellActions) {
@@ -1033,6 +1042,7 @@ class AdaptiveShellV16 {
                 snapshots: this._snapshots,
                 screenText: this._screenText,
                 dropdown: this._dropdown,
+                glance: () => this._glance && this._glance.toggle(),
                 rosNewPackage: () => this._rosPanel && this._rosPanel.newPackage(),
             });
             this._shellActions.attach();
@@ -1044,6 +1054,15 @@ class AdaptiveShellV16 {
 
     // Air: hand-gesture control through the Kinect. The service (services/adaptive-air) sees
     // and decides; air.js draws the HUD and moves the pointer and windows. docs/AIR.md.
+    _installGlance() {
+        try {
+            this._glance = new Glance.Glance({ backend: () => this._dynamicIsland ? this._dynamicIsland.backend : null });
+        } catch (e) {
+            logError(e, '[Adaptive Shell] installing Glance');
+            this._glance = null;
+        }
+    }
+
     _installShelfDrop() {
         try {
             this._shelfDrop = new ShelfDrop.ShelfDrop();

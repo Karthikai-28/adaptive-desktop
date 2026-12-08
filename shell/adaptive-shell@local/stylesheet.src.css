@@ -3587,3 +3587,212 @@
     background-color: $purple/16;
 }
 .adaptive-air-indicator.adaptive-air-engaged { color: $accent; }
+
+/* ---------------------------------------------------------------- Glance */
+/* Super+I: the day's cards under the island (glance.js). The panel has the
+   island overlay's surface; each card is one step lighter, like a widget. */
+
+.adaptive-glance-backdrop {
+    background-color: transparent;
+}
+
+.adaptive-glance {
+    border-radius: 24px;
+    background-color: $surface.window/95;
+    border: 1px solid $white/12;
+    box-shadow: 0 16px 36px $black/60;
+    color: $text.primary;
+    padding: 14px 16px 10px 16px;
+    spacing: 10px;
+}
+
+.adaptive-glance-header {
+    padding: 0 4px;
+}
+
+.adaptive-glance-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: $text.primary;
+}
+
+.adaptive-glance-date {
+    font-size: 12px;
+    color: $text.tertiary;
+}
+
+.adaptive-glance-row {
+    spacing: 10px;
+}
+
+.adaptive-glance-card {
+    border-radius: 16px;
+    background-color: $white/4;
+    border: 1px solid $white/8;
+    padding: 12px 14px;
+    min-height: 118px;
+}
+
+.adaptive-glance-card.clickable:hover {
+    background-color: $white/8;
+}
+
+.adaptive-glance-card-head {
+    spacing: 6px;
+    padding-bottom: 8px;
+}
+
+.adaptive-glance-card-icon {
+    icon-size: 14px;
+    color: $text.tertiary;
+}
+
+.adaptive-glance-card-title {
+    font-size: 11px;
+    font-weight: 600;
+    color: $text.tertiary;
+}
+
+.adaptive-glance-card-body {
+    spacing: 4px;
+}
+
+.adaptive-glance-headline {
+    font-size: 17px;
+    font-weight: 700;
+    color: $text.primary;
+}
+
+.adaptive-glance-big {
+    font-size: 30px;
+    font-weight: 700;
+    color: $text.primary;
+}
+
+.adaptive-glance-sub {
+    font-size: 12px;
+    color: $text.secondary;
+}
+
+.adaptive-glance-sub.soon {
+    color: $warn;
+}
+
+.adaptive-glance-muted {
+    font-size: 11px;
+    color: $text.tertiary;
+}
+
+.adaptive-glance-muted-big {
+    font-size: 15px;
+    font-weight: 600;
+    color: $text.tertiary;
+}
+
+.adaptive-glance-bar-row {
+    spacing: 3px;
+    padding-bottom: 3px;
+}
+
+.adaptive-glance-bar-label {
+    font-size: 12px;
+    color: $text.secondary;
+}
+
+.adaptive-glance-bar-value {
+    font-size: 11px;
+    color: $text.tertiary;
+    text-align: right;
+}
+
+.adaptive-glance-bar {
+    height: 6px;
+    border-radius: 3px;
+    background-color: $white/8;
+}
+
+.adaptive-glance-bar-fill {
+    height: 6px;
+    border-radius: 3px;
+    background-color: $accent;
+}
+
+.adaptive-glance-bar-fill.caution {
+    background-color: $warn;
+}
+
+.adaptive-glance-bar-fill.critical {
+    background-color: $danger;
+}
+
+.adaptive-glance-chips {
+    spacing: 6px;
+    padding-bottom: 2px;
+}
+
+.adaptive-glance-chip {
+    font-size: 11px;
+    font-weight: 600;
+    border-radius: 9px;
+    padding: 2px 8px;
+    background-color: $white/8;
+    color: $text.secondary;
+}
+
+.adaptive-glance-chip.ok {
+    background-color: $ok/24;
+    color: $ok;
+}
+
+.adaptive-glance-chip.caution {
+    background-color: $warn/24;
+    color: $warn;
+}
+
+.adaptive-glance-media-controls {
+    spacing: 10px;
+    padding: 4px 0;
+}
+
+.adaptive-glance-media-button {
+    border-radius: 14px;
+    padding: 4px;
+}
+
+.adaptive-glance-media-button:hover {
+    background-color: $white/8;
+}
+
+.adaptive-glance-media-button.disabled {
+    color: $text.disabled;
+}
+
+.adaptive-glance-media-icon {
+    icon-size: 16px;
+}
+
+.adaptive-glance-footer {
+    spacing: 6px;
+    padding-top: 2px;
+}
+
+.adaptive-glance-footer-button {
+    border-radius: 12px;
+    padding: 5px 12px;
+    color: $text.secondary;
+    font-size: 12px;
+}
+
+.adaptive-glance-footer-button:hover,
+.adaptive-glance-footer-button:focus {
+    background-color: $white/8;
+    color: $text.primary;
+}
+
+.adaptive-glance-footer-content {
+    spacing: 6px;
+}
+
+.adaptive-glance-footer-icon {
+    icon-size: 14px;
+}
