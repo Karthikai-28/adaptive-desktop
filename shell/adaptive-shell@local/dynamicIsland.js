@@ -70,6 +70,10 @@ var DynamicIslandBackend = class DynamicIslandBackend {
         this._isDwellPaused = false;
         this._isPinned = false;
         this._isScreenSharing = false;
+        // The mode switched on (modes.js): { id, name, endsAt } or null, and
+        // whether it asks for the island to keep names and figures to itself.
+        this._mode = null;
+        this._modePrivate = false;
         this._shellSharing = false;
         this._casting = null;
 
@@ -342,8 +346,20 @@ var DynamicIslandBackend = class DynamicIslandBackend {
         this._syncSharing();
     }
 
+    // A mode (Present) that wants the island private: the same as sharing.
+    setModePrivate(isPrivate) {
+        this._modePrivate = Boolean(isPrivate);
+        this._syncSharing();
+    }
+
+    // The mode on, for its pill; called again while it runs so the minutes count down.
+    setMode(mode) {
+        this._mode = mode && mode.name ? { id: mode.id, name: mode.name, endsAt: mode.endsAt || 0 } : null;
+        this._notifyStateChange();
+    }
+
     _syncSharing() {
-        const sharing = this._shellSharing || !!(this._casting && this._casting.state === 'streaming');
+        const sharing = this._shellSharing || this._modePrivate || !!(this._casting && this._casting.state === 'streaming');
         if (this._isScreenSharing === sharing)
             return false;
         this._isScreenSharing = sharing;
@@ -385,6 +401,11 @@ var DynamicIslandBackend = class DynamicIslandBackend {
             copy.album = '';
             copy.artUrl = '';
             copy.message = 'Media playing';
+            copy.data = { privacyHidden: true };
+        } else if (copy.provider === 'checks') {
+            // The command line can carry paths and names.
+            copy.title = 'Check failed';
+            copy.message = 'A check failed';
             copy.data = { privacyHidden: true };
         } else if (copy.provider === 'ros') {
             copy.title = 'ROS 2 alert';
@@ -464,6 +485,18 @@ var DynamicIslandBackend = class DynamicIslandBackend {
                 title: this._isScreenSharing ? 'Media playing' : media.title,
                 artist: this._isScreenSharing ? '' : media.artist,
                 data: this._isScreenSharing ? { isPlaying: true, privacyHidden: true } : media,
+            });
+        }
+
+        if (this._mode) {
+            // After everything that is happening: the mode is the setting it happens in.
+            const left = this._mode.endsAt ? Math.max(0, Math.ceil((this._mode.endsAt - Date.now()) / 60000)) : 0;
+            candidates.push({
+                type: 'mode',
+                rank: ActivityPrecedence.MODE || 5,
+                title: this._mode.name,
+                formatted: this._mode.endsAt ? `${left} min` : '',
+                data: this._mode,
             });
         }
 

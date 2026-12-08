@@ -302,6 +302,16 @@ var IslandTimerProvider = class IslandTimerProvider {
         }
     }
 
+    // A mode that held Do Not Disturb is ending while this focus session holds it
+    // too: the session keeps it on and, when it ends, puts back `value` (what was
+    // there before the mode). False when no session holds it.
+    adoptDndBaseline(value) {
+        if (this._dndHeld === null)
+            return false;
+        this._dndHeld = !!value;
+        return true;
+    }
+
     _holdDnd() {
         if (!this._dnd || this._dndHeld !== null)
             return;

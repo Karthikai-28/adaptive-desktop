@@ -3796,3 +3796,88 @@
 .adaptive-glance-footer-icon {
     icon-size: 14px;
 }
+
+/* ---------------------------------------------------------------- HUD */
+
+.adaptive-hud {
+    border-radius: 14px;
+    background-color: $surface.window/80;
+    border: 1px solid $white/8;
+    padding: 8px 12px;
+    spacing: 3px;
+    max-width: 420px;
+}
+
+.adaptive-hud-line {
+    font-family: monospace;
+    font-size: 11px;
+    color: $text.primary;
+}
+
+.adaptive-hud-line.muted {
+    color: $text.tertiary;
+}
+
+.adaptive-hud-line.ok {
+    color: $ok;
+}
+
+.adaptive-hud-line.caution {
+    color: $warn;
+}
+
+.adaptive-hud-line.critical {
+    color: $danger;
+}
+
+/* ------------------------------------------------- Control Center: Modes */
+
+.adaptive-cc-modes {
+    spacing: 8px;
+}
+
+.adaptive-cc-modes-head {
+    padding: 0 4px;
+}
+
+.adaptive-cc-modes-title {
+    font-size: 12px;
+    font-weight: bold;
+    color: $text.secondary;
+}
+
+.adaptive-cc-modes-state {
+    font-size: 12px;
+    color: $accent;
+}
+
+.adaptive-cc-modes-buttons {
+    spacing: 8px;
+}
+
+.adaptive-cc-mode {
+    padding: 10px 4px 8px 4px;
+    border-radius: 16px;
+    border: 1px solid $white/8;
+    background-color: $white/4;
+    color: $text.primary;
+}
+
+.adaptive-cc-mode:hover,
+.adaptive-cc-mode:focus {
+    background-color: $white/8;
+}
+
+.adaptive-cc-mode.active {
+    border-color: $accent/60;
+    background-color: $accent/24;
+}
+
+.adaptive-cc-mode-icon {
+    icon-size: 18px;
+    padding-bottom: 4px;
+}
+
+.adaptive-cc-mode-name {
+    font-size: 11px;
+}

@@ -3798,3 +3798,88 @@
 .adaptive-glance-footer-icon {
     icon-size: 14px;
 }
+
+/* ---------------------------------------------------------------- HUD */
+
+.adaptive-hud {
+    border-radius: 14px;
+    background-color: rgba(28, 28, 30, 0.80);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    padding: 8px 12px;
+    spacing: 3px;
+    max-width: 420px;
+}
+
+.adaptive-hud-line {
+    font-family: monospace;
+    font-size: 11px;
+    color: #F5F5F8;
+}
+
+.adaptive-hud-line.muted {
+    color: #A4A4A7;
+}
+
+.adaptive-hud-line.ok {
+    color: #30D158;
+}
+
+.adaptive-hud-line.caution {
+    color: #FF9F0A;
+}
+
+.adaptive-hud-line.critical {
+    color: #FF453A;
+}
+
+/* ------------------------------------------------- Control Center: Modes */
+
+.adaptive-cc-modes {
+    spacing: 8px;
+}
+
+.adaptive-cc-modes-head {
+    padding: 0 4px;
+}
+
+.adaptive-cc-modes-title {
+    font-size: 12px;
+    font-weight: bold;
+    color: #CACACD;
+}
+
+.adaptive-cc-modes-state {
+    font-size: 12px;
+    color: #0A84FF;
+}
+
+.adaptive-cc-modes-buttons {
+    spacing: 8px;
+}
+
+.adaptive-cc-mode {
+    padding: 10px 4px 8px 4px;
+    border-radius: 16px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background-color: rgba(255, 255, 255, 0.04);
+    color: #F5F5F8;
+}
+
+.adaptive-cc-mode:hover,
+.adaptive-cc-mode:focus {
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+.adaptive-cc-mode.active {
+    border-color: rgba(10, 132, 255, 0.60);
+    background-color: rgba(10, 132, 255, 0.24);
+}
+
+.adaptive-cc-mode-icon {
+    icon-size: 18px;
+    padding-bottom: 4px;
+}
+
+.adaptive-cc-mode-name {
+    font-size: 11px;
+}

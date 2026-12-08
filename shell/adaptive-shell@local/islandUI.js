@@ -444,6 +444,10 @@ var IslandAnchor = class IslandAnchor {
             this._compactIconLabel.text = "⏱";
             this._compactTextLabel.text = slot.formatted || "Timer";
             this._compactSecondaryLabel.text = "";
+        } else if (slot.type === "mode") {
+            this._compactIconLabel.text = "◐";
+            this._compactTextLabel.text = slot.title || "Mode";
+            this._compactSecondaryLabel.text = slot.formatted ? (" · " + slot.formatted) : "";
         } else if (slot.type === "media") {
             this._compactIconLabel.text = "♫";
             this._compactTextLabel.text = slot.title || "Media";
@@ -466,6 +470,8 @@ var IslandAnchor = class IslandAnchor {
             this._satelliteIconLabel.text = "♫";
         } else if (slot.type === "task") {
             this._satelliteIconLabel.text = "⟳";
+        } else if (slot.type === "mode") {
+            this._satelliteIconLabel.text = "◐";
         } else {
             this._satelliteIconLabel.text = "✦";
         }
@@ -644,6 +650,7 @@ var IslandOverlay = class IslandOverlay {
         }));
         this._cardContentBox.add_child(this._rosCard);
         this._buildCastCard();
+        this._buildModeCard();
 
         mainLayout.add_child(this._cardContentBox);
         this._actor.add_child(mainLayout);
@@ -895,6 +902,42 @@ var IslandOverlay = class IslandOverlay {
         this._cardContentBox.add_child(this._castCard);
     }
 
+    // The mode on: what it is, when it ends, and the way out.
+    _buildModeCard() {
+        this._modeCard = new St.BoxLayout({ vertical: true, style_class: "adaptive-island-card-body",
+            visible: false });
+        this._modeLabel = new St.Label({ text: "", style_class: "adaptive-island-timer-note" });
+        if (this._modeLabel.clutter_text)
+            this._modeLabel.clutter_text.line_wrap = true;
+        this._modeCard.add_child(this._modeLabel);
+        const row = new St.BoxLayout({ vertical: false, style_class: "adaptive-island-actions" });
+        row.add_child(new St.Widget({ x_expand: true }));
+        row.add_child(_button("End", "adaptive-island-btn", "End this mode and put everything back",
+            () => this._ui.modeCommand("end")));
+        this._modeCard.add_child(row);
+        this._cardContentBox.add_child(this._modeCard);
+    }
+
+    _renderModeData(state) {
+        const slot = state.multiActivity && state.multiActivity.primary;
+        const mode = slot && slot.type === "mode" ? slot.data : null;
+        this._titleIcon.text = "◐";
+        this._titleLabel.text = mode ? mode.name : "Mode";
+        this._badgeLabel.text = "MODE";
+        if (!mode) {
+            this._modeLabel.text = "No mode is on.";
+            return;
+        }
+        let line = "On until you turn it off.";
+        if (mode.endsAt) {
+            const d = new Date(mode.endsAt);
+            const hh = String(d.getHours()).padStart(2, "0");
+            const mm = String(d.getMinutes()).padStart(2, "0");
+            line = `Ends at ${hh}:${mm} · ${slot.formatted} left.`;
+        }
+        this._modeLabel.text = line + " Ending it puts everything it changed back.";
+    }
+
     _renderCastData(state) {
         const slot = state.multiActivity && state.multiActivity.primary;
         const cast = slot && slot.type === "cast" ? slot.data : null;
@@ -1023,13 +1066,16 @@ var IslandOverlay = class IslandOverlay {
         this._timerCard.visible = card === "timer";
         this._rosCard.visible = card === "ros";
         this._castCard.visible = card === "cast";
+        this._modeCard.visible = card === "mode";
 
         // Let the active card determine its height; fixed heights clip controls.
         this._actor.remove_style_class_name("caution");
         this._actor.remove_style_class_name("critical");
 
         // Update card data
-        if (card === "cast") {
+        if (card === "mode") {
+            this._renderModeData(state);
+        } else if (card === "cast") {
             this._renderCastData(state);
         } else if (card === "ros") {
             this._titleIcon.text = '●';
@@ -1605,6 +1651,12 @@ var IslandUI = class IslandUI {
         this._cast = CastStatus.acquire();
         this._castId = this._cast.connect("changed", (_status, state) => this._backend.setCasting(state));
         this._backend.setCasting(this._cast.state);
+    }
+
+    modeCommand(name) {
+        const modes = this._extension && this._extension._modes;
+        if (modes && name === "end")
+            modes.deactivate();
     }
 
     castCommand(name) {

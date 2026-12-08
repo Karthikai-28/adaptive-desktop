@@ -458,6 +458,10 @@ var ShellDockAutohide = class ShellDockAutohide {
         if (Main.overview && Main.overview.visible)
             return false;
 
+        // A mode (Present) keeps it down until reached for, as "always" does.
+        if (this._dockModeHidden)
+            return true;
+
         // Dock Settings → Auto-hide. "always" keeps it down until reached
         // for; "never" keeps it up except over fullscreen content.
         const mode = this._dockConfig.autoHide;

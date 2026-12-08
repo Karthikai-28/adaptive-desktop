@@ -82,6 +82,9 @@ const XML = `
       <arg type="s" name="id" direction="in"/>
       <arg type="s" name="json" direction="out"/>
     </method>
+    <method name="Modes">
+      <arg type="s" name="json" direction="out"/>
+    </method>
     <method name="CopyScreenText">
       <arg type="b" name="handled" direction="out"/>
     </method>
@@ -99,6 +102,8 @@ var ShellActions = class ShellActions {
         this._screenText = services.screenText || null;
         this._dropdown = services.dropdown || null;
         this._glance = services.glance || null;
+        this._modes = services.modes || null;      // () => the ModeManager or null
+        this._hud = services.hud || null;          // () => the HUD or null
         this._rosNewPackage = services.rosNewPackage || null;
     }
 
@@ -131,8 +136,10 @@ var ShellActions = class ShellActions {
             'window-to-workspace-right': () => this._workspace(Meta.MotionDirection.RIGHT, true),
             'dropdown-terminal': () => this._dropdown && this._dropdown.toggle(),
             'glance': () => this._glance && this._glance(),
+            'hud': () => this._hudObject() && this._hudObject().toggle(),
+            'mode-off': () => this._modeManager() && this._modeManager().deactivate(),
             'ros-new-package': () => this._rosNewPackage && this._rosNewPackage(),
-        }[action];
+        }[action] || this._modeAction(action);
 
         if (!handler)
             return false;
@@ -284,6 +291,45 @@ var ShellActions = class ShellActions {
             return;
         }
         promise.then(reply, e => reply({ ok: false, message: e.message }));
+    }
+
+    // 'mode-deep-work' switches Deep Work on, or off when it is already on.
+    _modeAction(action) {
+        const manager = this._modeManager();
+        if (!manager || typeof action !== 'string' || !action.startsWith('mode-'))
+            return null;
+        const id = action.slice('mode-'.length);
+        if (!manager.modes().some(m => m.id === id))
+            return null;
+        return () => manager.toggle(id);
+    }
+
+    _modeManager() {
+        try {
+            return this._modes ? this._modes() : null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    _hudObject() {
+        try {
+            return this._hud ? this._hud() : null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    // { active: {id, name, endsAt} | null, modes: [{id, name, key, summary, minutes}], hud }
+    Modes() {
+        const manager = this._modeManager();
+        const hud = this._hudObject();
+        return JSON.stringify({
+            active: manager ? manager.active() : null,
+            modes: manager ? manager.modes(true).map(m => ({ id: m.id, name: m.name, key: m.key, summary: m.summary,
+                minutes: m.minutes, endBeforeMeeting: m.endBeforeMeeting, levers: m.levers, actions: m.actions })) : [],
+            hud: hud ? hud.isVisible() : false,
+        });
     }
 
     CopyScreenText() {

@@ -66,6 +66,7 @@ var ActivityPrecedence = {
     TIMER: 2,   // Active timer takes second precedence
     MEDIA: 3,   // Media settles into satellite bubble when task/timer is active
     QUOTA: 4,   // Ambient quota indicators flank the clock
+    MODE: 5,    // The mode on (Deep Work, ...): the setting, behind what happens in it
 };
 
 if (typeof module !== 'undefined' && module.exports) {

@@ -52,6 +52,8 @@ const ShellDisplays = Me.imports.shellDisplays;
 const Air = Me.imports.air;
 const ShelfDrop = Me.imports.shelfDrop;
 const Glance = Me.imports.glance;
+const Modes = Me.imports.modes;
+const Hud = Me.imports.hud;
 
 // `var`, so the nested-shell check's probe can reach the running shell object
 // (a GJS module exports `var`, not `let`). Nothing else reads it.
@@ -100,6 +102,10 @@ class AdaptiveShellV16 {
         this._shelfDrop = null;
         // Glance (Super+I): the day's cards under the island.
         this._glance = null;
+        // Modes (Super+Alt+1-5) and the HUD (Super+Alt+D); docs/MODES.md.
+        this._modes = null;
+        this._hud = null;
+        this._dockModeHidden = false;
         // Palette bridge services and the top-bar project hub.
         this._clipboardHistory = null;
         this._snapshots = null;
@@ -323,6 +329,7 @@ class AdaptiveShellV16 {
         this._installProjectIndicator();
         this._installDynamicIsland();
         this._installGlance();
+        this._installHudAndModes();
         this._installRail();
         this._minimizeFx = new MinimizeEffect.GenieMinimize(w => this._dockIconRect(w));
         this._minimizeFx.attach();
@@ -608,6 +615,19 @@ class AdaptiveShellV16 {
             this._glance.destroy();
             this._glance = null;
         }
+
+        // Modes first: it gives the HUD back before the HUD goes.
+        if (this._controlCenter && this._controlCenter.setModes)
+            this._controlCenter.setModes(null);
+        if (this._modes) {
+            this._modes.destroy();
+            this._modes = null;
+        }
+        if (this._hud) {
+            this._hud.destroy();
+            this._hud = null;
+        }
+        this._dockModeHidden = false;
 
         if (this._shellActions) {
             this._shellActions.detach();
@@ -1043,6 +1063,8 @@ class AdaptiveShellV16 {
                 screenText: this._screenText,
                 dropdown: this._dropdown,
                 glance: () => this._glance && this._glance.toggle(),
+                modes: () => this._modes,
+                hud: () => this._hud,
                 rosNewPackage: () => this._rosPanel && this._rosPanel.newPackage(),
             });
             this._shellActions.attach();
@@ -1054,6 +1076,40 @@ class AdaptiveShellV16 {
 
     // Air: hand-gesture control through the Kinect. The service (services/adaptive-air) sees
     // and decides; air.js draws the HUD and moves the pointer and windows. docs/AIR.md.
+    _installHudAndModes() {
+        const backend = () => this._dynamicIsland ? this._dynamicIsland.backend : null;
+        try {
+            this._hud = new Hud.Hud({
+                backend,
+                project: () => this._projectIndicator,
+                override: (lever, value) => this._modes && this._modes.overrideOwned(lever, value),
+            });
+            this._hud.enable();
+        } catch (e) {
+            logError(e, '[Adaptive Shell] installing the HUD');
+            this._hud = null;
+        }
+        try {
+            this._modes = new Modes.ModeManager({
+                backend,
+                hud: () => this._hud,
+                snapshots: () => this._snapshots,
+                nextMeeting: callback => Modes.nextMeetingFromHub(callback),
+                dock: hidden => {
+                    this._dockModeHidden = !!hidden;
+                    if (this._dock26SyncVisibility)
+                        this._dock26SyncVisibility();
+                },
+            });
+            this._modes.enable();
+        } catch (e) {
+            logError(e, '[Adaptive Shell] installing Modes');
+            this._modes = null;
+        }
+        if (this._controlCenter && this._controlCenter.setModes)
+            this._controlCenter.setModes(this._modes);
+    }
+
     _installGlance() {
         try {
             this._glance = new Glance.Glance({ backend: () => this._dynamicIsland ? this._dynamicIsland.backend : null });

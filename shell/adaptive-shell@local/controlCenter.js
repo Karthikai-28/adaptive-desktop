@@ -168,8 +168,53 @@ var ControlCenter = class ControlCenter {
         }
     }
 
+    // The Modes row: five buttons, the one on is lit; the lit one again ends it.
+    setModes(manager) {
+        if (this._modesManager && this._modesChangedId)
+            this._modesManager.disconnect(this._modesChangedId);
+        this._modesManager = manager || null;
+        this._modesChangedId = manager ? manager.connect('changed', () => this._renderModes()) : 0;
+        this._renderModes();
+    }
+
+    _renderModes() {
+        const row = this._modesRow;
+        if (!row)
+            return;
+        row.destroy_all_children();
+        const manager = this._modesManager;
+        row.visible = !!manager;
+        if (!manager)
+            return;
+        const active = manager.active();
+        const head = new St.BoxLayout({ style_class: 'adaptive-cc-modes-head' });
+        head.add_child(new St.Label({ text: 'Modes', style_class: 'adaptive-cc-modes-title', x_expand: true }));
+        head.add_child(new St.Label({ text: active ? `${active.name} · ${active.endsAt ? this._endWords(active.endsAt) : 'on'}` : '',
+            style_class: 'adaptive-cc-modes-state' }));
+        row.add_child(head);
+        const buttons = new St.BoxLayout({ style_class: 'adaptive-cc-modes-buttons', x_expand: true });
+        buttons.layout_manager.homogeneous = true;
+        for (const mode of manager.modes()) {
+            const on = !!active && active.id === mode.id;
+            const box = new St.BoxLayout({ vertical: true, x_align: Clutter.ActorAlign.CENTER });
+            box.add_child(new St.Icon({ icon_name: mode.icon, style_class: 'adaptive-cc-mode-icon', x_align: Clutter.ActorAlign.CENTER }));
+            box.add_child(new St.Label({ text: mode.name, style_class: 'adaptive-cc-mode-name', x_align: Clutter.ActorAlign.CENTER }));
+            const button = new St.Button({ style_class: `adaptive-cc-mode${on ? ' active' : ''}`, child: box, can_focus: true,
+                x_expand: true, toggle_mode: false, accessible_name: on ? `End ${mode.name}` : `${mode.name}: ${mode.summary}` });
+            button.connect('clicked', () => manager.toggle(mode.id));
+            buttons.add_child(button);
+        }
+        row.add_child(buttons);
+    }
+
+    _endWords(endsAt) {
+        const d = new Date(endsAt);
+        return `until ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    }
+
     detach() {
         this._onClose();
+        this.setModes(null);
 
         if (this._openStateId && this._menu) {
             this._menu.disconnect(this._openStateId);
@@ -441,6 +486,10 @@ var ControlCenter = class ControlCenter {
             }),
         };
         // Placed by _layoutTiles(), once their dropdowns exist.
+
+        // Modes: filled once the extension hands over the mode manager (setModes).
+        this._modesRow = new St.BoxLayout({ style_class: 'adaptive-cc-modes', vertical: true, x_expand: true, visible: false });
+        page.add_child(this._modesRow);
 
         page.add_child(this._buildMediaCard());
 
