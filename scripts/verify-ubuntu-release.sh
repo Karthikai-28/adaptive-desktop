@@ -13,6 +13,7 @@
 #   scripts/verify-ubuntu-release.sh 24.04 --ssh      a shell in the guest (it keeps running)
 #   scripts/verify-ubuntu-release.sh 24.04 --run CMD  one command in the guest (it keeps running)
 #   scripts/verify-ubuntu-release.sh 24.04 --stop     shut the guest down
+#   scripts/verify-ubuntu-release.sh 24.04 --worktree also the uncommitted changes (default: the last commit)
 #
 # Steps (--only picks one): install or upgrade (get.sh, exactly as a person
 # runs it: bootstrap.sh, everything but the Ollama model and Tailscale, ending
@@ -38,12 +39,14 @@ RELEASE="${1:-}"
 [ -n "$RELEASE" ] || { sed -n '3,25p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 shift
 ONLY=""
+WORKTREE=0
 FRESH=0
 ACTION=run
 while [ $# -gt 0 ]; do
     case "$1" in
         --only) ONLY="${2:-}"; shift ;;
         --fresh) FRESH=1 ;;
+        --worktree) WORKTREE=1 ;;
         --ssh) ACTION=ssh ;;
         --run) ACTION=run-command; COMMAND="${2:-}"; shift ;;
         --stop) ACTION=stop ;;
@@ -159,11 +162,21 @@ fi
 # commit of an "origin" in the guest - what a push to GitHub would be. The
 # guest installs from it with get.sh, as a person does, so the first run is a
 # fresh install and every later one is a real upgrade (fetch, fast-forward).
-say "publishing this checkout to the guest's origin"
-(cd "$REPO" && git ls-files -co --exclude-standard -z) |
-    rsync -a --delete-after --from0 --files-from=- \
-        -e "ssh -q -i $KEY -p $(cat "$PORTFILE") -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null" \
-        "$REPO/" ubuntu@127.0.0.1:staging/ || die "copy failed"
+# What is committed, by default: other work in progress in this checkout
+# (another session's, say) is not what is being checked.
+SSH_CMD="ssh -q -i $KEY -p $(cat "$PORTFILE") -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
+if [ "$WORKTREE" = 1 ]; then
+    say "publishing this checkout, uncommitted changes included, to the guest's origin"
+    (cd "$REPO" && git ls-files -co --exclude-standard -z) |
+        rsync -a --delete-after --from0 --files-from=- -e "$SSH_CMD" \
+            "$REPO/" ubuntu@127.0.0.1:staging/ || die "copy failed"
+else
+    say "publishing $(git -C "$REPO" log -1 --format='%h %s') to the guest's origin"
+    SNAPSHOT="$(mktemp -d)"
+    git -C "$REPO" archive HEAD | tar -x -C "$SNAPSHOT" || die "could not export HEAD"
+    rsync -a --delete-after --exclude=/.git -e "$SSH_CMD" "$SNAPSHOT/" ubuntu@127.0.0.1:staging/ || die "copy failed"
+    rm -rf "$SNAPSHOT"
+fi
 guest 'set -e
     [ -d origin.git ] || git init -q --bare -b master origin.git
     cd staging
