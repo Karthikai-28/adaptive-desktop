@@ -5,13 +5,15 @@
 // Loaded by the shell as a module and by the Node checks through require.
 
 /* global module */
-/* exported COLOR, FEEDBACK_MS, PANEL_MS, WORKSPACE_MS, STATE_MS, GENIE_MS */
+/* exported COLOR, GLASS, FEEDBACK_MS, PANEL_MS, WORKSPACE_MS, STATE_MS, GENIE_MS */
 
 var FEEDBACK_MS = 120;
 var PANEL_MS = 180;
 var WORKSPACE_MS = 220;
 var STATE_MS = 260;
 var GENIE_MS = 520;
+
+var GLASS = { tint: '#151517', alphas: [60, 80, 95] };
 
 var COLOR = {
     'white': '#FFFFFF',
@@ -52,6 +54,7 @@ var COLOR = {
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
         COLOR,
+        GLASS,
         FEEDBACK_MS,
         PANEL_MS,
         WORKSPACE_MS,

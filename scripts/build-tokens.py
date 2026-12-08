@@ -82,11 +82,16 @@ def shell_tokens(tokens):
              "// What the shell needs from the tokens outside its stylesheet: how long things move, and the",
              "// colours of what it draws itself. COLOR['accent'], COLOR['series.2'], COLOR['danger'].",
              "// Loaded by the shell as a module and by the Node checks through require.",
-             "", "/* global module */", f"/* exported COLOR, {', '.join(motion)} */", ""]
+             "", "/* global module */", f"/* exported COLOR, GLASS, {', '.join(motion)} */", ""]
     lines += [f"var {name} = {value};" for name, value in motion.items()]
+    # The shell's glass (windowGlass.js): the glass token's colour, and the strengths from its own
+    # upwards that the picture may be tinted at to keep text readable.
+    tint, strength = tokens.colors["glass"]
+    steps = [a for a in tokens.raw["alpha"] if a >= strength]
+    lines += ["", f"var GLASS = {{ tint: '{tint}', alphas: [{', '.join(str(a) for a in steps)}] }};"]
     lines += ["", "var COLOR = {"]
     lines += [f"    '{name}': '{value}'," for name, value in colours.items()]
-    lines += ["};", "", "if (typeof module !== 'undefined' && module.exports) {", "    module.exports = {", "        COLOR,"]
+    lines += ["};", "", "if (typeof module !== 'undefined' && module.exports) {", "    module.exports = {", "        COLOR,", "        GLASS,"]
     lines += [f"        {name}," for name in motion]
     lines += ["    };", "}", ""]
     return "\n".join(lines)
