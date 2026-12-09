@@ -1381,7 +1381,7 @@ var RosPanel = class RosPanel {
     _renderNow() {
         if (!this._button || !this._button.menu.isOpen)
             return;
-        const adjustment = this._scroll.vscroll.adjustment;
+        const adjustment = Compat.scrollAdjustment(this._scroll);
         // A click often renders twice in a row (now, and when its reply comes:
         // Call it…, Preview, Hz, Plot). The second render comes before the first
         // has put the scroll back, when the rebuilt list has reset it to the top,

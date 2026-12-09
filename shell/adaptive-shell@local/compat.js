@@ -133,6 +133,12 @@ var SOURCE_ICON_CHANGED = shellMajor >= 46 ? 'notify::icon' : 'icon-updated';
 // signal before GNOME 46; 46 made those properties and dropped the signal.
 var NOTIFICATION_UPDATED = shellMajor >= 46 ? 'notify' : 'updated';
 
+// A scroll view's vertical adjustment: through its scroll bar before GNOME 46,
+// a property of the view after (GNOME 48 removed the scroll bar getters).
+function scrollAdjustment(view) {
+    return view.vadjustment || view.vscroll.adjustment;
+}
+
 // A message tray source of our own, added to the tray. `onDestroy` runs when
 // GNOME destroys it (the last notification gone), as it did before.
 function notificationSource(title, iconName, onDestroy) {
