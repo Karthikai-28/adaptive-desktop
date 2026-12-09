@@ -77,8 +77,8 @@ echo "Building every stylesheet from the tokens..."
 echo "Building backgrounds from tokens..."
 "${REPO}/scripts/build-adaptive-backgrounds.py"
 
-echo "Building file icons..."
-"${REPO}/scripts/build-file-icons.py"
+# The file icons are committed as drawn: cairo on another release outlines
+# their label text differently, and rebuilding them here rewrote the checkout.
 
 echo
 echo "Installing:"

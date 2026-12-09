@@ -556,6 +556,12 @@ upgrade() {
             die "this checkout's branch follows no remote branch, so there is nothing to upgrade from (--no-fetch upgrades it as it is)"
         note "fetching $upstream"
         git -C "$REPO" fetch --quiet "${upstream%%/*}" || die "could not reach ${upstream%%/*}; nothing was changed"
+        # What older installs wrote into tracked files (get.sh does the same):
+        # put back, or the fast-forward below would stop at them.
+        local written
+        for written in icons/AdaptiveFilesIcons/scalable config/adaptive-session-installed.txt; do
+            git -C "$REPO" diff --quiet -- "$written" 2>/dev/null || git -C "$REPO" checkout -- "$written"
+        done
         # Fast-forward only: local commits or changes the new version touches
         # stop the upgrade before anything is changed.
         local merge_out

@@ -233,6 +233,10 @@ sudo rm -f "$OTHER_ENTRY"
 # Record installed state
 # ------------------------------------------------------------
 
+# What was installed, for whoever has to undo it by hand: kept with the
+# machine's state, never in the checkout (an upgrade must find it clean).
+SESSION_RECORD="${XDG_STATE_HOME:-$HOME/.local/state}/adaptive-desktop/session-installed.txt"
+mkdir -p "$(dirname "$SESSION_RECORD")"
 {
     echo "Installed: $(date -Is)"
     echo
@@ -253,7 +257,7 @@ sudo rm -f "$OTHER_ENTRY"
         "$SESSION_ENTRY" \
         "$DCONF_PROFILE_FILE" \
         "$WRAPPER"
-} > "$PROJECT/config/adaptive-session-installed.txt"
+} > "$SESSION_RECORD"
 
 echo
 echo "=========================================="

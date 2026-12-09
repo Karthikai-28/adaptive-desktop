@@ -67,6 +67,12 @@ main() {
             say "removing a stale git lock left by an interrupted run"
             rm -f "$dir/.git/index.lock"
         fi
+        # Older installs wrote into tracked files (the file icons redrawn by this
+        # release's cairo, the session record); their changes would stop the
+        # fast-forward. Only these, which the installer writes, are put back.
+        for written in icons/AdaptiveFilesIcons/scalable config/adaptive-session-installed.txt; do
+            git -C "$dir" diff --quiet -- "$written" 2>/dev/null || git -C "$dir" checkout -- "$written"
+        done
         exec "$dir/bootstrap.sh" --upgrade "$@"
     fi
     if [ -e "$dir" ] && [ -n "$(ls -A "$dir" 2>/dev/null)" ]; then
