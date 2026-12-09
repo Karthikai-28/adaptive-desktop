@@ -358,6 +358,11 @@ var DynamicIslandBackend = class DynamicIslandBackend {
         this._notifyStateChange();
     }
 
+    // { id, name, endsAt } or null (Glance's header chip).
+    getMode() {
+        return this._mode;
+    }
+
     _syncSharing() {
         const sharing = this._shellSharing || this._modePrivate || !!(this._casting && this._casting.state === 'streaming');
         if (this._isScreenSharing === sharing)

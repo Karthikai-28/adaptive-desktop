@@ -55,6 +55,13 @@ const DynamicIsland = _loadModule("dynamicIsland");
 const { describeUsage = () => [] } = _loadModule("islandQuota");
 const CastStatus = _loadModule("castStatus");
 const Motion = _loadModule("designTokens");
+// The shell's imports give the module ({ GlanceModel }), Node's require the model itself.
+const _glanceModule = _loadModule("glanceModel");
+const GlanceModel = _glanceModule.GlanceModel || (_glanceModule.tabs ? _glanceModule : null);
+// A hover over the idle island opens Glance after this long: a little longer
+// than for a card, as Glance is the bigger panel and the clock is on the way
+// to the top bar's menus.
+const GLANCE_HOVER_MS = 250;
 const USAGE_TRACK_PX = 132;
 const { DynamicIslandBackend } = DynamicIsland;
 const { IslandEvents = {}, IslandPriority = {}, IslandDwellMs = {} } = Types;
@@ -262,16 +269,22 @@ var IslandAnchor = class IslandAnchor {
 
     _onMouseEnter() {
         this._clearGraceExitTimer();
-        if (this._ui.isCenterOpen()) return;
+        if (this._ui.isCenterOpen() || this._ui.isGlanceOpen()) return;
         const state = this._ui.backend.getState();
-        if (!state.surfacedEvent && !(state.multiActivity && state.multiActivity.primary)) return;
+        // The idle island opens Glance; one with an event or an activity, that card.
+        const toGlance = this._ui.canHoverGlance(state);
+        if (!toGlance && !state.surfacedEvent && !(state.multiActivity && state.multiActivity.primary)) return;
         this._ui.backend.pauseDwell();
 
         // Deliberate hover intent avoids opening while crossing the panel.
         if (!this._hoverDwellTimerId) {
-            this._hoverDwellTimerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 180, () => {
+            this._hoverDwellTimerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, toGlance ? GLANCE_HOVER_MS : 180, () => {
                 this._hoverDwellTimerId = 0;
-                this._ui.expand();
+                // What the island shows may have changed while the pointer rested.
+                if (this._ui.canHoverGlance(this._ui.backend.getState()))
+                    this._ui.openGlance();
+                else
+                    this._ui.expand();
                 return GLib.SOURCE_REMOVE;
             });
         }
@@ -287,9 +300,11 @@ var IslandAnchor = class IslandAnchor {
         this._clearGraceExitTimer();
         this._graceExitTimerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 200, () => {
             this._graceExitTimerId = 0;
-            if (this._ui.isCenterOpen() || this._actor.hover || (this._ui._overlay.getActor() && this._ui._overlay.getActor().hover))
+            if (this._ui.isCenterOpen() || this._actor.hover || (this._ui._overlay.getActor() && this._ui._overlay.getActor().hover)
+                || this._ui.pointerOnGlance() || this._ui.isOverlayHeld())
                 return GLib.SOURCE_REMOVE;
             this._ui.backend.resumeDwell();
+            this._ui.closeHoverGlance();
             if (!this._ui.backend.getState().isPinned) {
                 this._ui.contract();
             }
@@ -652,6 +667,7 @@ var IslandOverlay = class IslandOverlay {
         this._buildModeCard();
 
         mainLayout.add_child(this._cardContentBox);
+        mainLayout.add_child(this._buildTabs());
         this._actor.add_child(mainLayout);
 
 
@@ -671,6 +687,7 @@ var IslandOverlay = class IslandOverlay {
         this._actor.connect("enter-event", () => {
             this._ui._anchor._clearGraceExitTimer();
             this._ui.backend.pauseDwell();
+            this._ui.releaseOverlay();
         });
         this._actor.connect("leave-event", () => this._ui._anchor._onMouseLeave());
 
@@ -679,6 +696,32 @@ var IslandOverlay = class IslandOverlay {
         const Glass = _loadModule('windowGlass');
         if (Glass.Surfaces)
             Glass.Surfaces.add(this._actor);    // forgotten when the card is destroyed
+    }
+
+    // The island's tabs (Glance, Shelf, Timer, Media), the same strip Glance carries.
+    _buildTabs() {
+        this._tabBox = new St.BoxLayout({ style_class: "adaptive-island-tabs", x_align: Clutter.ActorAlign.CENTER });
+        this._tabButtons = {};
+        const strip = GlanceModel ? GlanceModel.tabs(null, null) : [];
+        for (const tab of strip) {
+            const button = _button(tab.label, "adaptive-island-tab", `Show ${tab.label}`, () => this._ui.showTab(tab.id));
+            this._tabButtons[tab.id] = button;
+            this._tabBox.add_child(button);
+        }
+        return this._tabBox;
+    }
+
+    _syncTabs(card) {
+        if (!this._tabButtons)
+            return;
+        for (const [id, button] of Object.entries(this._tabButtons)) {
+            if (id === card)
+                button.add_style_class_name("active");
+            else
+                button.remove_style_class_name("active");
+        }
+        if (this._tabButtons.glance)
+            this._tabButtons.glance.visible = this._ui.hasGlance();
     }
 
     _buildQuotaCard() {
@@ -1035,6 +1078,7 @@ var IslandOverlay = class IslandOverlay {
         this._activeCardType = card;
 
         if (!this._actor) return;
+        this._syncTabs(card);
 
         // Apply theme styling
         this._actor.remove_style_class_name("adaptive-island-theme-liquid-glass");
@@ -1479,6 +1523,8 @@ var IslandUI = class IslandUI {
 
         this._attached = false;
         this._forcedFeature = null;
+        this._holdOverlay = false;
+        this._glance = null;
         this._clockNotifyId = 0;
         this._shade = null;
         this._menuOpenId = 0;
@@ -1489,6 +1535,90 @@ var IslandUI = class IslandUI {
 
     get backend() {
         return this._backend;
+    }
+
+    // ------------------------------------------------- Glance in the island
+
+    // glance.js's Glance, which the extension owns (Super+I opens the same one).
+    setGlance(glance) {
+        if (this._glance && this._glance !== glance && this._glance.isHoverOpen())
+            this._glance.close();
+        this._glance = glance || null;
+    }
+
+    hasGlance() {
+        return !!this._glance;
+    }
+
+    isGlanceOpen() {
+        return !!(this._glance && this._glance.isOpen());
+    }
+
+    // Whether a hover opens Glance now: the island is idle and nothing modal
+    // (a menu, the overview, a dialog) holds the screen.
+    canHoverGlance(state) {
+        if (!this._glance || !GlanceModel || !GlanceModel.hoverOpensGlance(state))
+            return false;
+        return !(Main && Main.modalCount > 0);
+    }
+
+    openGlance() {
+        if (!this._glance || this.isCenterOpen() || this._glance.isOpen())
+            return;
+        this.contract();
+        this._glance.open({ hover: true, onLeave: () => this._anchor._onMouseLeave() });
+    }
+
+    closeHoverGlance() {
+        if (this._glance && this._glance.isHoverOpen())
+            this._glance.close();
+    }
+
+    // Where the pointer is, not the hover flag: a panel that appears under a
+    // still pointer has not been told it is hovered yet.
+    pointerOnGlance() {
+        const panel = this._glance && this._glance.isOpen() ? this._glance.getPanel() : null;
+        if (!panel || typeof global === "undefined" || !global.get_pointer)
+            return false;
+        const [px, py] = global.get_pointer();
+        const [x, y] = panel.get_transformed_position();
+        const [w, h] = panel.get_transformed_size();
+        return px >= x && px < x + w && py >= y && py < y + h;
+    }
+
+    // A tab from the strip on Glance or on one of the island's cards. A click
+    // is a choice, so what it opens stays where the pointer is not: Glance
+    // opens to keep (as with Super+I), a card holds until the pointer has been on it.
+    showTab(id) {
+        if (id === "glance") {
+            this.contract();
+            if (this._glance && !this._glance.isOpen())
+                this._glance.open();
+            return;
+        }
+        if (id === "shelf") {
+            this.contract();
+            if (this._glance)
+                this._glance.close();
+            const Glance = _loadModule("glance");
+            if (Glance.toggleShelf)
+                Glance.toggleShelf();
+            return;
+        }
+        if (this._glance && this._glance.isOpen())
+            this._glance.close();
+        this._anchor._clearGraceExitTimer();
+        this.expand(id);
+        this._holdOverlay = this.isExpanded();
+    }
+
+    // Held open by a tab click until the pointer has been on the card.
+    isOverlayHeld() {
+        return !!this._holdOverlay;
+    }
+
+    releaseOverlay() {
+        this._holdOverlay = false;
     }
 
     isExpanded() {
@@ -1675,6 +1805,7 @@ var IslandUI = class IslandUI {
         const dateMenu = Main && Main.panel && Main.panel.statusArea.dateMenu;
         if (!dateMenu || !dateMenu.menu) return;
         this.contract();
+        this.closeHoverGlance();
         dateMenu.menu.toggle();
     }
 
@@ -1689,6 +1820,7 @@ var IslandUI = class IslandUI {
     detach() {
         if (!this._attached) return;
         this._attached = false;
+        this.closeHoverGlance();
 
         // Disconnect backend listeners
         if (this._surfacedUnsub) { this._surfacedUnsub(); this._surfacedUnsub = null; }
@@ -1819,6 +1951,11 @@ var IslandUI = class IslandUI {
 
     expand(targetFeature = null, forcedState = null) {
         if (this.isCenterOpen()) return;
+        // Glance opened with Super+I stays on top; one opened by a hover gives way.
+        if (this._glance && this._glance.isOpen()) {
+            if (!this._glance.isHoverOpen()) return;
+            this._glance.close();
+        }
         this._forcedFeature = targetFeature;
         if (targetFeature === "media")
             this._backend.media.refreshPosition();
@@ -1829,6 +1966,7 @@ var IslandUI = class IslandUI {
 
     contract(forcedState = null) {
         this._forcedFeature = null;
+        this._holdOverlay = false;
         this._overlay.hideOverlay();
         this._syncProgressTicker();
         if (forcedState)

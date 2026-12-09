@@ -6,7 +6,10 @@
 # it under the island with the day from a stand-in Mario hub (its port is the
 # sandbox's mario.json, so the real hub is never read), Escape and a click
 # outside close it, a card does what it says, nothing modal is left behind, and
-# Run glance again toggles it. ADAPTIVE_GLANCE_SHOT=<file.png> keeps a picture.
+# Run glance again toggles it. In the island: a hover opens it, moving away
+# closes it, and its tabs and the island card's tabs lead into each other.
+# ADAPTIVE_GLANCE_SHOT=<file.png> keeps a picture; ADAPTIVE_GLANCE_SHOTS=<dir>
+# keeps the hover, the timer card from its tab, and the mode chip.
 
 if [ "$(probe "return typeof imports !== 'undefined' && !!imports.ui")" != true ]; then
     echo "SKIP glance: this GNOME's probe cannot reach imports.ui"
@@ -50,6 +53,8 @@ const panel = () => find(global.stage, x => x.has_style_class_name && x.has_styl
 const texts = a => { const out = []; (function walk(x) { if (x.get_text) out.push(x.get_text()); x.get_children().forEach(walk); })(a); return out; };
 const sleep = ms => new Promise(r => imports.gi.GLib.timeout_add(0, ms, () => { r(); return false; }));
 const until = async (test, tries = 30) => { for (let i = 0; i < tries; i++) { if (test()) return true; await sleep(200); } return false; };
+// Open and laid out: a position read before the first layout is the corner of the stage.
+const ready = async () => { const ok = await until(() => panel() && panel().width > 0 && panel().get_transformed_position()[1] > 0); await sleep(400); return ok; };
 const { Clutter } = imports.gi;
 const seat = Clutter.get_default_backend().get_default_seat();
 const key = sym => { const d = seat.create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE); const t = imports.gi.GLib.get_monotonic_time();
@@ -95,19 +100,85 @@ const click = (x, y) => { const d = seat.create_virtual_device(Clutter.InputDevi
     [ "$seen" = true ]; check $? "glance: a click outside closes it$([ "$seen" = true ] || echo " ($seen)")"
 
     call Run glance >/dev/null
-    seen="$(glance "await until(() => panel()); const p = panel(); const inside = find(p, x => x.get_text && x.get_text() === 'AI limits'); const [x, y] = inside.get_transformed_position(); click(x + 4, y + 4); await sleep(600); return !!panel() ? true : 'closed';")"
+    seen="$(glance "await ready(); const p = panel(); const inside = find(p, x => x.get_text && x.get_text() === 'AI limits'); const [x, y] = inside.get_transformed_position(); click(x + 4, y + 4); await sleep(600); return !!panel() ? true : 'closed';")"
     [ "$seen" = true ]; check $? "glance: a click inside a card with no action leaves it open$([ "$seen" = true ] || echo " ($seen)")"
     call Run glance >/dev/null
     seen="$(glance "const ok = await until(() => !panel()); return ok && Main.modalCount === 0 ? true : 'still open';")"
     [ "$seen" = true ]; check $? "glance: Run glance again closes it$([ "$seen" = true ] || echo " ($seen)")"
 
     call Run glance >/dev/null
-    seen="$(glance "await until(() => panel()); const card = find(panel(), x => x.has_style_class_name && x.has_style_class_name('clickable') && texts(x).includes('This computer'));
+    seen="$(glance "await ready(); const card = find(panel(), x => x.has_style_class_name && x.has_style_class_name('clickable') && texts(x).includes('This computer'));
         const [x, y] = card.get_transformed_position(); click(x + card.width / 2, y + card.height - 10);
         const ok = await until(() => !panel() && Main.panel.statusArea['adaptive-system'] && Main.panel.statusArea['adaptive-system'].menu.isOpen);
         const menu = Main.panel.statusArea['adaptive-system']; if (menu) menu.menu.close();
         return ok ? true : JSON.stringify({open: !!panel(), menu: menu ? menu.menu.isOpen : 'none'});")"
     [ "$seen" = true ]; check $? "glance: This computer opens the system panel$([ "$seen" = true ] || echo " ($seen)")"
+
+    # ------------------------------------------------ Glance in the island
+    # A hover over the idle island opens Glance hanging from it, without the
+    # keyboard; moving away closes it; its tabs and the island card's tabs lead
+    # into each other; a live activity keeps its own card.
+    I='const ext = adaptive.extension._shell, island = ext._dynamicIsland;
+const anchor = () => island._anchor.getActor();
+const move = (x, y) => { const d = seat.create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE); d.notify_absolute_motion(imports.gi.GLib.get_monotonic_time(), x, y); };
+const centre = a => { const [x, y] = a.get_transformed_position(); return [x + a.width / 2, y + a.height / 2]; };
+const away = async () => { move(6, global.stage.height - 6); await sleep(500); };
+const tabsIn = root => { const out = []; (function walk(x) { if (x.has_style_class_name && (x.has_style_class_name("adaptive-glance-footer-button") || x.has_style_class_name("adaptive-island-tab")) && x.visible) out.push(x); x.get_children().forEach(walk); })(root); return out; };
+const tabText = b => b.label || texts(b)[0] || "";
+const tab = (root, name) => tabsIn(root).find(b => tabText(b).startsWith(name));
+const hovered = () => panel() && panel().has_style_class_name("hover");
+const hoverOpen = async () => { await away(); island.contract(); const [x, y] = centre(anchor()); move(x, y); await until(() => hovered()); return ready(); };'
+    island() { probe "$G $I return (async () => { $1 })();"; }
+
+    seen="$(island "const ok = await hoverOpen(); if (!ok) return 'not opened: ' + JSON.stringify({ open: ext._glance.isOpen(), state: island.backend.getState().multiActivity });
+        const p = panel(); const [, py] = p.get_transformed_position(); const [, ay] = anchor().get_transformed_position();
+        return Main.modalCount === 0 && py >= ay + anchor().height ? true : JSON.stringify({ modal: Main.modalCount, py, ay, ah: anchor().height });")"
+    [ "$seen" = true ]; check $? "glance: a hover over the idle island opens it under the island, keyboard left alone$([ "$seen" = true ] || echo " ($seen)")"
+    seen="$(island "await until(() => hovered()); const t = tabsIn(panel()); const names = t.map(tabText);
+        const active = t.filter(b => b.has_style_class_name('active')).map(tabText);
+        return names.length === 4 && names[0] === 'Glance' && names[1].startsWith('Shelf') && names[2] === 'Timer' && names[3] === 'Media' && active.join() === 'Glance'
+            ? true : JSON.stringify({ names, active });")"
+    [ "$seen" = true ]; check $? "glance: its tab strip reads Glance, Shelf, Timer, Media with Glance on$([ "$seen" = true ] || echo " ($seen)")"
+    seen="$(island "const [x, y] = centre(find(panel(), x => x.get_text && x.get_text() === 'AI limits')); move(x, y); await sleep(700); return hovered() ? true : 'closed on the way in';")"
+    [ "$seen" = true ]; check $? "glance: the pointer can go from the island onto the cards$([ "$seen" = true ] || echo " ($seen)")"
+    seen="$(island "await away(); const ok = await until(() => !panel()); return ok && Main.modalCount === 0 ? true : JSON.stringify({ open: !!panel(), modal: Main.modalCount });")"
+    [ "$seen" = true ]; check $? "glance: moving the pointer away closes it$([ "$seen" = true ] || echo " ($seen)")"
+
+    seen="$(island "if (!(await hoverOpen())) return 'not opened'; const t = tab(panel(), 'Timer'); const [x, y] = centre(t); move(x, y); await sleep(300); click(x, y);
+        const ok = await until(() => !panel() && island.isExpanded() && island._overlay._activeCardType === 'timer');
+        await sleep(700);
+        const card = island._overlay.getActor(); const on = tabsIn(card).filter(b => b.has_style_class_name('active')).map(tabText);
+        return ok && island.isExpanded() && on.join() === 'Timer' ? true : JSON.stringify({ ok, still: island.isExpanded(), card: island._overlay._activeCardType, on });")"
+    [ "$seen" = true ]; check $? "glance: its Timer tab shows the island's timer card, which stays until the pointer has been on it$([ "$seen" = true ] || echo " ($seen)")"
+    seen="$(island "const g = tab(island._overlay.getActor(), 'Glance'); if (!g) return 'no Glance tab on the card'; const [x, y] = centre(g); click(x, y);
+        const ok = await until(() => panel() && !hovered() && !island.isExpanded()); const modal = Main.modalCount;
+        key(Clutter.KEY_Escape); const closed = await until(() => !panel());
+        return ok && modal > 0 && closed && Main.modalCount === 0 ? true : JSON.stringify({ ok, modal, closed, after: Main.modalCount });")"
+    [ "$seen" = true ]; check $? "glance: the island card's Glance tab brings Glance back to keep, and Escape closes it$([ "$seen" = true ] || echo " ($seen)")"
+
+    if [ -n "${ADAPTIVE_GLANCE_SHOTS:-}" ]; then
+        mkdir -p "$ADAPTIVE_GLANCE_SHOTS"
+        shoot() { probe "const { Gio, Shell } = imports.gi; return new Promise(resolve => {
+            const stream = Gio.File.new_for_path('$ADAPTIVE_GLANCE_SHOTS/$1.png').replace(null, false, Gio.FileCreateFlags.NONE, null);
+            new Shell.Screenshot().screenshot(false, stream, (shot, result) => { shot.screenshot_finish(result); stream.close(null); resolve(true); }); });" >/dev/null; }
+        island "await hoverOpen(); await sleep(1500); return true;" >/dev/null; shoot hover
+        island "const [x, y] = centre(tab(panel(), 'Timer')); move(x, y); await sleep(200); click(x, y); await until(() => island.isExpanded()); await sleep(600); return true;" >/dev/null; shoot timer-card
+        island "island.contract(); await away(); island.backend.setMode({ id: 'deep', name: 'Deep Work', endsAt: Date.now() + 41.5 * 60000 }); return true;" >/dev/null
+        call Run glance >/dev/null; sleep 2; shoot mode
+        island "key(Clutter.KEY_Escape); await until(() => !panel()); island.backend.setMode(null); return true;" >/dev/null
+    fi
+
+    seen="$(island "island.contract(); await away(); island.backend.setMode({ id: 'deep', name: 'Deep Work', endsAt: Date.now() + 41.5 * 60000 });
+        ext._glance.open(); await until(() => panel()); const chip = find(panel(), x => x.has_style_class_name && x.has_style_class_name('adaptive-glance-mode'));
+        const text = chip && chip.visible ? chip.text : null; ext._glance.close(); island.backend.setMode(null);
+        return text === 'Deep Work · 42 min left' ? true : JSON.stringify(text);")"
+    [ "$seen" = true ]; check $? "glance: the mode on is beside the title with the minutes left$([ "$seen" = true ] || echo " ($seen)")"
+
+    seen="$(island "await away(); island.backend.timers.startBreak(5); const [x, y] = centre(anchor()); move(x, y);
+        const ok = await until(() => island.isExpanded() && island._overlay._activeCardType === 'timer'); const glance = !!panel();
+        island.backend.timers.reset(); island.contract(); await away();
+        return ok && !glance ? true : JSON.stringify({ ok, glance, card: island._overlay._activeCardType });")"
+    [ "$seen" = true ]; check $? "glance: with a timer running a hover shows the timer's own card instead$([ "$seen" = true ] || echo " ($seen)")"
 
     kill "$GLANCE_HUB_PID" 2>/dev/null
     wait "$GLANCE_HUB_PID" 2>/dev/null

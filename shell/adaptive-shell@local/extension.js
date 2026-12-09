@@ -1012,6 +1012,8 @@ class AdaptiveShellV16 {
         try {
             this._dynamicIsland = new IslandUI.IslandUI(this);
             this._dynamicIsland.attach();
+            if (this._glance)
+                this._dynamicIsland.setGlance(this._glance);
         } catch (e) {
             logError(e, '[Adaptive Shell] installing the dynamic island');
             if (this._dynamicIsland) {
@@ -1112,7 +1114,13 @@ class AdaptiveShellV16 {
 
     _installGlance() {
         try {
-            this._glance = new Glance.Glance({ backend: () => this._dynamicIsland ? this._dynamicIsland.backend : null });
+            this._glance = new Glance.Glance({
+                backend: () => this._dynamicIsland ? this._dynamicIsland.backend : null,
+                island: () => this._dynamicIsland,
+            });
+            // Glance lives in the island: a hover over the idle island opens it.
+            if (this._dynamicIsland && this._dynamicIsland.setGlance)
+                this._dynamicIsland.setGlance(this._glance);
         } catch (e) {
             logError(e, '[Adaptive Shell] installing Glance');
             this._glance = null;

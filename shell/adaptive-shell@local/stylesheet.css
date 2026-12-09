@@ -3799,6 +3799,64 @@
     icon-size: 14px;
 }
 
+/* The page on screen in the island's tab strip. */
+.adaptive-glance-footer-button.active {
+    background-color: rgba(255, 255, 255, 0.12);
+    color: #F5F5F8;
+}
+
+/* The mode on, beside Glance's title: 'Deep Work · 42 min left'. */
+.adaptive-glance-mode {
+    margin-left: 10px;
+    border-radius: 10px;
+    padding: 3px 10px;
+    font-size: 11px;
+    font-weight: 600;
+    background-color: rgba(10, 132, 255, 0.24);
+    color: #0A84FF;
+}
+
+.adaptive-glance-home {
+    margin-left: 8px;
+    border-radius: 12px;
+    padding: 4px;
+    color: #CACACD;
+}
+
+.adaptive-glance-home:hover,
+.adaptive-glance-home:focus {
+    background-color: rgba(255, 255, 255, 0.08);
+    color: #F5F5F8;
+}
+
+.adaptive-glance-home-icon {
+    icon-size: 14px;
+}
+
+/* The island's own cards carry the same tabs as Glance. */
+.adaptive-island-tabs {
+    spacing: 4px;
+    padding-top: 8px;
+}
+
+.adaptive-island-tab {
+    border-radius: 10px;
+    padding: 4px 10px;
+    font-size: 11px;
+    color: #CACACD;
+}
+
+.adaptive-island-tab:hover,
+.adaptive-island-tab:focus {
+    background-color: rgba(255, 255, 255, 0.08);
+    color: #F5F5F8;
+}
+
+.adaptive-island-tab.active {
+    background-color: rgba(255, 255, 255, 0.12);
+    color: #F5F5F8;
+}
+
 /* ---------------------------------------------------------------- HUD */
 
 .adaptive-hud {
@@ -3894,6 +3952,7 @@
 
 .adaptive-rail.adaptive-glass,
 .adaptive-island-overlay.adaptive-glass,
+.adaptive-glance.adaptive-glass,
 .popup-menu-content.adaptive-cc-menu.adaptive-glass {
     border-top-color: rgba(255, 255, 255, 0.32);
 }

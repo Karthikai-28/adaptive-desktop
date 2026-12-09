@@ -1,10 +1,16 @@
-// Glance (Super+I): the day at a glance, under the island.
+// Glance: the day at a glance, in the island.
 //
 // One panel of cards: what is next on the calendar, what is playing, the
 // weather, the AI plan limits, this computer's load, and how the Agent Office
 // and the phone are doing - read from what already exists: the island's
 // providers (media, quota) and Mario's hub (tools/glance_info.py). Nothing runs
-// while it is closed. Escape, Super+I again, or a click outside closes it.
+// while it is closed.
+//
+// Two ways in. A hover over the idle island opens it hanging from the island,
+// without taking the keyboard, and moving the pointer away closes it
+// (islandUI.js decides when). Super+I opens it to keep: Escape, Super+I again,
+// or a click outside closes it. Its tab strip (Glance, Shelf, Timer, Media) is
+// the same one the island's own cards carry.
 //
 // What each card says is glanceModel.js (pure, checked under Node); this file
 // only draws it and wires the clicks.
@@ -17,6 +23,7 @@ const Me = ExtensionUtils.getCurrentExtension();
 const Model = Me.imports.glanceModel.GlanceModel;
 const Quota = Me.imports.islandQuota;
 const AdaptivePaths = Me.imports.adaptivePaths;
+const Glass = Me.imports.windowGlass;
 
 // The panel's widest; on a narrower monitor it takes the monitor less a margin.
 var WIDTH = 880;
@@ -25,12 +32,22 @@ const MARGIN = 8;
 // own providers (media, limits) are redrawn more often, as they are in memory.
 const INFO_EVERY_S = 20;
 const LIVE_EVERY_MS = 2000;
+const TAB_ICONS = {
+    glance: 'view-grid-symbolic',
+    shelf: 'view-dual-symbolic',
+    timer: 'alarm-symbolic',
+    media: 'audio-x-generic-symbolic',
+};
 
 var Glance = class Glance {
     // backend: () => the island's DynamicIslandBackend (or null)
+    // island: () => the IslandUI (or null), for the Timer and Media tabs
     constructor(options = {}) {
         this._backend = options.backend || (() => null);
+        this._island = options.island || (() => null);
         this._backdrop = null;
+        this._hover = false;
+        this._onLeave = null;
         this._panel = null;
         this._grab = null;
         this._info = null;
@@ -42,22 +59,40 @@ var Glance = class Glance {
     }
 
     isOpen() {
-        return this._backdrop !== null;
+        return this._panel !== null;
     }
 
+    // Open from a hover: hanging from the island, closed by the island.
+    isHoverOpen() {
+        return this.isOpen() && this._hover;
+    }
+
+    getPanel() {
+        return this._panel;
+    }
+
+    // Super+I. Over a hover-opened Glance it keeps it open instead (with the keyboard).
     toggle() {
-        if (this.isOpen())
+        if (this.isOpen() && !this._hover) {
             this.close();
-        else
-            this.open();
+            return;
+        }
+        this.close();
+        this.open();
     }
 
-    open() {
+    // hover: true opens it without a modal grab; onLeave is called when the
+    // pointer leaves the panel (the island then decides whether to close it).
+    open(options = {}) {
         if (this.isOpen())
             return;
         const monitor = Main.layoutManager.primaryMonitor;
         if (!monitor)
             return;
+        if (options.hover) {
+            this._openHover(monitor, options.onLeave || null);
+            return;
+        }
 
         this._backdrop = new St.Widget({
             style_class: 'adaptive-glance-backdrop',
@@ -91,7 +126,28 @@ var Glance = class Glance {
             return Clutter.EVENT_PROPAGATE;
         });
         this._backdrop.grab_key_focus();
+        this._start();
+    }
 
+    _openHover(monitor, onLeave) {
+        this._hover = true;
+        this._onLeave = onLeave;
+        this._width = Math.min(WIDTH, monitor.width - 2 * MARGIN);
+        this._panel = new St.BoxLayout({ style_class: 'adaptive-glance hover', vertical: true, reactive: true,
+            track_hover: true, width: this._width });
+        this._build();
+        Main.layoutManager.addTopChrome(this._panel);
+        this._place(monitor);
+        this._panel.connect('leave-event', () => {
+            if (this._onLeave)
+                this._onLeave();
+            return Clutter.EVENT_PROPAGATE;
+        });
+        this._start();
+    }
+
+    // What runs while it is open, whichever way it opened.
+    _start() {
         this._renderLive();
         this._renderInfo();
         this._fetchInfo();
@@ -122,12 +178,15 @@ var Glance = class Glance {
             Main.popModal(this._grab);
             this._grab = null;
         }
-        if (this._backdrop) {
-            Main.layoutManager.removeChrome(this._backdrop);
-            this._backdrop.destroy();
+        const top = this._backdrop || this._panel;
+        if (top) {
+            Main.layoutManager.removeChrome(top);
+            top.destroy();
         }
         this._backdrop = null;
         this._panel = null;
+        this._hover = false;
+        this._onLeave = null;
         this._cards = {};
     }
 
@@ -149,7 +208,9 @@ var Glance = class Glance {
         }
         const width = this._width;
         const left = Math.max(monitor.x + MARGIN, Math.min(cx - width / 2, monitor.x + monitor.width - width - MARGIN));
-        this._panel.set_position(Math.round(left - monitor.x), Math.round(bottom - monitor.y + 8));
+        // In the backdrop the panel is placed within the monitor; on its own, on the stage.
+        const [ox, oy] = this._backdrop ? [monitor.x, monitor.y] : [0, 0];
+        this._panel.set_position(Math.round(left - ox), Math.round(bottom - oy + 8));
     }
 
     // ------------------------------------------------------------- build
@@ -158,9 +219,20 @@ var Glance = class Glance {
         const header = new St.BoxLayout({ style_class: 'adaptive-glance-header' });
         const title = new St.Label({ text: 'Glance', style_class: 'adaptive-glance-title', y_align: Clutter.ActorAlign.CENTER });
         header.add_child(title);
+        // The mode on, if any: 'Deep Work · 42 min left'.
+        this._modeChip = new St.Label({ style_class: 'adaptive-glance-mode', y_align: Clutter.ActorAlign.CENTER, visible: false });
+        header.add_child(this._modeChip);
         header.add_child(new St.Widget({ x_expand: true }));
         this._date = new St.Label({ style_class: 'adaptive-glance-date', y_align: Clutter.ActorAlign.CENTER });
         header.add_child(this._date);
+        // Home is the full board (Super+H); Glance is the look at it.
+        const home = new St.Button({ style_class: 'adaptive-glance-home', can_focus: true, accessible_name: 'Open Home',
+            child: new St.Icon({ icon_name: 'go-home-symbolic', style_class: 'adaptive-glance-home-icon' }) });
+        home.connect('clicked', () => {
+            this.close();
+            this._home(null);
+        });
+        header.add_child(home);
         this._panel.add_child(header);
 
         // Every card in a row is as wide as the others, whatever it holds.
@@ -178,11 +250,33 @@ var Glance = class Glance {
         this._cards.system = this._card(bottom, 'utilities-system-monitor-symbolic', 'This computer', () => this._openStatus('adaptive-system'));
         this._cards.office = this._card(bottom, 'system-users-symbolic', 'Agent Office', () => this._openOffice());
 
+        // The island's tabs; Glance is the page on screen.
         const footer = new St.BoxLayout({ style_class: 'adaptive-glance-footer', x_align: Clutter.ActorAlign.CENTER });
-        this._shelfButton = this._footerButton(footer, 'view-dual-symbolic', 'Shelf', () => this._toggleShelf());
-        this._footerButton(footer, 'go-home-symbolic', 'Home', () => this._home(null));
-        this._footerButton(footer, 'system-users-symbolic', 'Agent Office', () => this._openOffice());
+        const actions = {
+            glance: () => {},
+            shelf: () => toggleShelf(),
+            timer: () => this._islandCard('timer'),
+            media: () => this._islandCard('media'),
+        };
+        for (const tab of Model.tabs('glance', this._shelfCount)) {
+            const button = this._footerButton(footer, TAB_ICONS[tab.id], tab.label, actions[tab.id], tab.id !== 'glance');
+            if (tab.active)
+                button.add_style_class_name('active');
+            if (tab.id === 'shelf')
+                this._shelfButton = button;
+        }
         this._panel.add_child(footer);
+
+        // The island's glass: the wallpaper picture, lined up with the screen.
+        if (Glass.Surfaces)
+            Glass.Surfaces.add(this._panel);    // forgotten when the panel is destroyed
+    }
+
+    // The island's own card for a tab (Timer, Media), in place of Glance.
+    _islandCard(feature) {
+        const island = this._island();
+        if (island && island.showTab)
+            island.showTab(feature);
     }
 
     // A card: a header (icon, title) and a body that render*() fills. With
@@ -209,14 +303,15 @@ var Glance = class Glance {
         return { card, body };
     }
 
-    _footerButton(footer, iconName, text, onClick) {
+    _footerButton(footer, iconName, text, onClick, closes = true) {
         const box = new St.BoxLayout({ style_class: 'adaptive-glance-footer-content' });
         box.add_child(new St.Icon({ icon_name: iconName, style_class: 'adaptive-glance-footer-icon' }));
         const label = new St.Label({ text, y_align: Clutter.ActorAlign.CENTER });
         box.add_child(label);
         const button = new St.Button({ style_class: 'adaptive-glance-footer-button', child: box, can_focus: true });
         button.connect('clicked', () => {
-            this.close();
+            if (closes)
+                this.close();
             onClick();
         });
         footer.add_child(button);
@@ -272,6 +367,9 @@ var Glance = class Glance {
             return;
         this._date.text = Model.headerDate(new Date());
         const backend = this._backend();
+        const mode = Model.modeChip(backend && backend.getMode ? backend.getMode() : null, Date.now());
+        this._modeChip.text = mode || '';
+        this._modeChip.visible = !!mode;
 
         const media = Model.mediaCard(backend && backend.media ? backend.media.getCurrentTrack() : null);
         const m = this._cards.media.body;
@@ -405,7 +503,7 @@ var Glance = class Glance {
                 }
                 this._shelfCount = count;
                 if (this._shelfButton && this._shelfButton._label)
-                    this._shelfButton._label.text = count ? `Shelf · ${count}` : 'Shelf';
+                    this._shelfButton._label.text = Model.tabs('glance', count)[1].label;
             });
     }
 
@@ -436,14 +534,16 @@ var Glance = class Glance {
             item.menu.open();
     }
 
-    _toggleShelf() {
-        Gio.DBus.session.call('org.adaptive.Shelf', '/org/adaptive/Shelf', 'org.adaptive.Shelf', 'Toggle',
-            null, null, Gio.DBusCallFlags.NONE, 5000, null, (connection, result) => {
-                try {
-                    connection.call_finish(result);
-                } catch (e) {
-                    log(`[Adaptive Glance] Shelf: ${e.message}`);
-                }
-            });
-    }
 };
+
+// The Shelf window (apps/adaptive-shelf), started by D-Bus if it is not running.
+function toggleShelf() {
+    Gio.DBus.session.call('org.adaptive.Shelf', '/org/adaptive/Shelf', 'org.adaptive.Shelf', 'Toggle',
+        null, null, Gio.DBusCallFlags.NONE, 5000, null, (connection, result) => {
+            try {
+                connection.call_finish(result);
+            } catch (e) {
+                log(`[Adaptive Glance] Shelf: ${e.message}`);
+            }
+        });
+}
