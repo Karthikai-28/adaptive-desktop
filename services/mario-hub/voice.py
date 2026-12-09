@@ -247,6 +247,9 @@ class Voice:
             while not self.finish:
                 self.alive("Microphone stopped")
                 chunk = await asyncio.wait_for(mic.get() if mic else self.proc.stdout.readexactly(FRAME), timeout=3)
+                # A turn for everything else once a frame: wait_for no longer yields from 3.12,
+                # and audio already waiting would otherwise starve the look and the hub
+                await asyncio.sleep(0)
                 pcm.extend(chunk)
                 done = gate.feed(chunk)
                 self.level = gate.room.level()
