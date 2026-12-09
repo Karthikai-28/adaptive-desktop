@@ -173,9 +173,12 @@ clock in the middle of the top bar and the Shelf opens under it: put the file
 down there and drag it out where it is needed (Super+Ctrl+S opens it; Files ▸
 Put on Shelf too). `docs/SHELF.md`.
 
-Super+I opens Glance under the clock: the next meeting, what is playing, the
-weather, the AI plan limits, this computer's load and how the Agent Office and
-the phone are doing, in one look. Escape or Super+I again closes it.
+Glance lives in the island: rest the pointer on the idle island (or press
+Super+I) and it opens under the clock with the next meeting, what is playing,
+the weather, the AI plan limits, this computer's load and how the Agent Office
+and the phone are doing, in one look, with the mode on beside its title. Moving
+away closes it (Escape or Super+I again, if Super+I opened it). Its tabs - Glance,
+Shelf, Timer, Media - are on the island's own cards too.
 
 Super+Alt+1 to 5 switch on a mode - Deep Work, Dev, Meeting, Present, Play -
 which changes notifications, the power profile, the dock, the island and the

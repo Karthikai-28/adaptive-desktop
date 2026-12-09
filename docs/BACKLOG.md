@@ -1606,6 +1606,17 @@ on the desktop (Home stays a layer on Super+H), live blur, boot/GDM themes, soun
   stand-in hub and none), `verify-glance-nested.sh` (a real shell: opens with a stand-in hub, under
   the island, fits 800 px, equal columns, Escape, click outside, toggle, system panel, hub gone).
   Super+I installed here.
+- ✅ Glance in the island, as the plan had it (2026-12-09): a hover over the idle island (250 ms)
+  opens it hanging from the island, on the island's glass, without the keyboard, and moving away
+  closes it; the pointer can cross from the island onto the cards. An island with a surfaced event
+  or a live activity (timer, music, task, cast, mode) keeps its own card. Glance and every island
+  card share one tab strip - Glance, Shelf (with its count), Timer, Media; a tab click is a choice,
+  so Glance opens to keep and a card holds until the pointer has been on it. The mode on is a chip
+  beside the title ('Deep Work · 42 min left'); Home is a button in the header. Rules in
+  `glanceModel.js` (`hoverOpensGlance`, `tabs`, `modeChip`); checks: 15 more in `verify-glance.js`,
+  8 more in `verify-glance-nested.sh` (hover opens without a grab, tabs, onto the cards, away
+  closes, Timer tab and back, mode chip, a running timer keeps its card;
+  `ADAPTIVE_GLANCE_SHOTS=<dir>` keeps pictures).
 - ✅ Modes and the HUD (`docs/MODES.md`): Deep Work, Dev, Meeting, Present, Play on Super+Alt+1-5,
   the Control Center's Modes row, the palette's `mode`, Mario ("meeting mode", "end the mode") and
   Adaptive Settings ▸ Modes. Levers: Do Not Disturb (saved and restored; a change by hand wins; a focus
@@ -1636,7 +1647,7 @@ on the desktop (Home stays a layer on Super+H), live blur, boot/GDM themes, soun
 - 🔬 Live: Alt+Space on this desktop, previews of real files, Ctrl+Y into Quick Look, Alt+Enter into Files.
 - 🔬 Live (after a shell restart, which loads `shelfDrop.js`): drag a file from Files to the island,
   drop it on the Shelf, drag it into another app; Super+Ctrl+S; Files ▸ Put on Shelf.
-- 🔬 Live (after the same restart): Super+I on this desktop with the real hub, a real meeting coming
+- 🔬 Live (after the same restart): a hover over the island and Super+I on this desktop with the real hub, a real meeting coming
   up, music playing; the cards' clicks into Home and the Agent Office.
 - 🔬 Live (after the same restart): each mode from Super+Alt+1-5 and the Control Center, the real
   power-profile hold in Dev/Play (`powerprofilesctl` shows it), Present's stay-awake, the HUD over a
