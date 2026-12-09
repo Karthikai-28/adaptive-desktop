@@ -113,8 +113,7 @@ var Glance = class Glance {
             return;
         }
         this._backdrop.connect('button-press-event', (_actor, event) => {
-            const source = event.get_source();
-            if (!source || !this._panel || !this._panel.contains(source))
+            if (!this._pressInside(event))
                 this.close();
             return Clutter.EVENT_STOP;
         });
@@ -127,6 +126,23 @@ var Glance = class Glance {
         });
         this._backdrop.grab_key_focus();
         this._start();
+    }
+
+    // Was a press on the panel? Asked by where it landed, which every GNOME
+    // answers the same way; the actor under it is a second opinion
+    // (GNOME 45+ moved it to global.stage.get_event_actor, and on 50 the old
+    // event.get_source no longer names the panel's children).
+    _pressInside(event) {
+        if (!this._panel)
+            return false;
+        const [x, y] = event.get_coords();
+        const [px, py] = this._panel.get_transformed_position();
+        const [pw, ph] = this._panel.get_transformed_size();
+        if (x >= px && x < px + pw && y >= py && y < py + ph)
+            return true;
+        const actor = global.stage.get_event_actor
+            ? global.stage.get_event_actor(event) : event.get_source();
+        return !!actor && this._panel.contains(actor);
     }
 
     _openHover(monitor, onLeave) {
