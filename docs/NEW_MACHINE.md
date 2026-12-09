@@ -16,6 +16,32 @@ The last line says *Installed and verified*, or which stage to look at.
 The same command on a machine that has it **upgrades** it (see *Upgrading*
 below). Options are passed on: `... get.sh) --skip ollama,tailscale`.
 
+### Or: one file to hand to someone
+
+For a laptop where cloning is awkward, or to give someone a fixed, tested
+release on a USB stick or a download link, build the whole installer as one
+file on a machine that has the checkout:
+
+```sh
+scripts/build-installer.sh        # -> dist/adaptive-desktop-install.sh (~60 MB) + .sha256
+```
+
+It packs `master`'s last commit (committed work only) and tests the file.
+On the new laptop, all they need is that file:
+
+```sh
+bash adaptive-desktop-install.sh                       # or: --skip ollama,tailscale, --restore FILE
+```
+
+It checks its own SHA-256, unpacks into `~/adaptive-desktop` (`--dir` for
+another folder) and runs `bootstrap.sh`; from there it is the same install
+as below, ending in the same verify stage. Nothing comes from GitHub to start
+(apt and the other downloads still need internet). The folder it leaves is a
+git checkout of the public repository, so `adaptive-desktop upgrade` and
+`get.sh` upgrade it like any other. Run on a machine that already has
+Adaptive Desktop, the file upgrades that install instead. `--info` says which
+release a file holds; `--extract-only` only unpacks it.
+
 ## What the laptop needs
 
 - **Ubuntu 22.04, 24.04 or 26.04 LTS** (Desktop or minimal). Those three are

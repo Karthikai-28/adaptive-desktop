@@ -85,6 +85,10 @@ terminal at the first Adaptive login finishes the sign-ins and pairs the
 phone. Installed machine: it upgrades, verifies, and puts the old version back
 if the new one fails. See `docs/NEW_MACHINE.md`.
 
+To hand someone the install as one file instead (USB stick, download link),
+`scripts/build-installer.sh` writes `dist/adaptive-desktop-install.sh`; they
+run `bash adaptive-desktop-install.sh` and it does the same.
+
 ```sh
 adaptive-desktop upgrade    # the same upgrade, later
 adaptive-desktop status     # what is installed, what is out of date
