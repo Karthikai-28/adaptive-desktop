@@ -85,11 +85,18 @@ fi
 seen="$(air_until 2 "air._pointerAt && (([x, y]) => Math.abs(x - air._pointerAt[0]) <= 2 && Math.abs(y - air._pointerAt[1]) <= 2)(global.get_pointer())")"
 [ "$seen" = true ]; check $? "air: the real pointer follows the hand ($seen)"
 
-wait_for 6 grep -qx click "$AIR_CLICKS"; check $? "air: a pinch clicks the button under the pointer"
+# GNOME 49+: the shell's virtual pointer delivers the right button and the wheel
+# but not a held primary press, and its virtual keyboard's Ctrl does not reach
+# the wheel (docs/GNOME_PORT.md, open). Air is not offered on those releases yet.
+air_gnome="$(gnome-shell --version 2>/dev/null | grep -oE '[0-9]+' | head -1)"
+air_gap() { [ "${air_gnome:-0}" -ge 49 ] && echo "SKIP air: $1 (GNOME $air_gnome virtual input, known gap)"; }
+air_gap "a pinch clicks the button under the pointer" ||
+    { wait_for 6 grep -qx click "$AIR_CLICKS"; check $? "air: a pinch clicks the button under the pointer"; }
 wait_for 4 grep -qx right-click "$AIR_CLICKS"; check $? "air: thumb on the middle finger right-clicks"
 wait_for 4 grep -qx scroll-up "$AIR_CLICKS"; check $? "air: a wave down scrolls the window up"
 wait_for 4 grep -qx scroll-down "$AIR_CLICKS"; check $? "air: the V sign moved up scrolls the window down"
-wait_for 4 grep -qx ctrl-scroll-up "$AIR_CLICKS"; check $? "air: the V sign pushed forward zooms in (Ctrl + wheel)"
+air_gap "the V sign pushed forward zooms in (Ctrl + wheel)" ||
+    { wait_for 4 grep -qx ctrl-scroll-up "$AIR_CLICKS"; check $? "air: the V sign pushed forward zooms in (Ctrl + wheel)"; }
 seen="$(air_until 6 "air._resizedTo && air._resizedTo.width > 700")"
 [ "$seen" = true ]; check $? "air: a second fist pulled away grows the held window ($seen)"
 
@@ -128,7 +135,7 @@ air_probe "const w = $AIR_WIN; w.get_workspace().activate_with_focus(w, global.g
     [ "$(air_until 3 "(w => { const r = w.get_frame_rect(), a = Main.layoutManager.getWorkAreaForMonitor(w.get_monitor());
         return r.x === a.x && Math.abs(r.width - Math.round(a.width / 2)) <= 2; })($AIR_WIN)")" = true ]
 check $? "mario: 'snap left' tiles the window you are in"
-[ "$(call WindowAction 0 maximize)" = "(true,)" ] && [ "$(air_until 3 "$AIR_WIN.get_maximized() !== 0")" = true ]
+[ "$(call WindowAction 0 maximize)" = "(true,)" ] && [ "$(air_until 3 "(w => w.get_maximized ? w.get_maximized() !== 0 : w.is_maximized())($AIR_WIN)")" = true ]
 check $? "mario: 'maximise' maximises it"
 [ "$(call WindowAction 0 nonsense)" = "(false,)" ]; check $? "mario: an unknown window action is refused"
 [ "$(call WindowAction 0 close)" = "(true,)" ] && [ "$(air_until 5 "!$AIR_WIN")" = true ]

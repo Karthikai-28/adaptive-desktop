@@ -101,6 +101,12 @@ The Nautilus fork is Nautilus 42.6 with the GTK 3 extension API (the
 inspector is a `LocationWidgetProvider`). Nautilus 43+ is GTK 4 and removed
 that API, so on 24.04 and 26.04 the `files-fork` stage is skipped and Files is
 Ubuntu's own, without the inspector. Carrying the inspector forward means a
+Open on GNOME 49+ (found in the 26.04 VM, not yet answered): Air's virtual
+pointer gets the right button and the wheel through, but not a held primary
+press (the pinch click), and its virtual keyboard's Ctrl does not reach the
+wheel (the zoom). Air is not offered on 26.04 yet (Python 3.14), so no one
+meets it there; `verify-air-nested.sh` reports both as a known gap.
+
 GTK 4 rewrite of `extension/adaptive_files/` against the Nautilus 4 extension
 API; it is not started.
 
