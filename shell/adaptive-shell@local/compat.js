@@ -17,7 +17,7 @@
    maximizeFlags, isMaximized, maximize, unmaximize, MAXIMIZED_BOTH,
    notificationSource, showNotification */
 
-const { Clutter, Meta } = imports.gi;
+const { Clutter, Cogl, Meta, St } = imports.gi;
 const Config = imports.misc.config;
 const Main = imports.ui.main;
 const MessageTray = imports.ui.messageTray;
@@ -145,6 +145,32 @@ function grabHoldsSeat(grab) {
     if (typeof grab.get_seat_state !== 'function')
         return true;
     return grab.get_seat_state() === Clutter.GrabState.ALL;
+}
+
+// Chrome (Main.layoutManager.addChrome) parameters: GNOME 49 has no X11
+// session and no input region to keep, and 50 refuses affectsInputRegion.
+function chromeParams(params) {
+    if (shellMajor < 49)
+        return params;
+    const { affectsInputRegion: _unused, ...rest } = params;
+    return rest;
+}
+
+// A picture for an actor's content from a GdkPixbuf: a Clutter.Image before
+// GNOME 48 (50 has none), an St.ImageContent made with the stage's Cogl
+// context after.
+function imageFromPixbuf(pixbuf) {
+    const format = pixbuf.get_has_alpha() ? Cogl.PixelFormat.RGBA_8888 : Cogl.PixelFormat.RGB_888;
+    const pixels = [pixbuf.read_pixel_bytes(), format,
+        pixbuf.get_width(), pixbuf.get_height(), pixbuf.get_rowstride()];
+    if (Clutter.Image) {
+        const image = new Clutter.Image();
+        image.set_bytes(...pixels);
+        return image;
+    }
+    const image = St.ImageContent.new_with_preferred_size(pixbuf.get_width(), pixbuf.get_height());
+    image.set_bytes(global.stage.context.get_backend().get_cogl_context(), ...pixels);
+    return image;
 }
 
 // A message tray source of our own, added to the tray. `onDestroy` runs when

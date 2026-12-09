@@ -14,6 +14,7 @@ const ExtensionUtils = imports.misc.extensionUtils;
 const Me = ExtensionUtils.getCurrentExtension();
 const Model = Me.imports.hudModel.HudModel;
 const Quota = Me.imports.islandQuota;
+const Compat = Me.imports.compat;
 
 const MARGIN = 12;
 const SLOW_EVERY_S = 10;
@@ -132,7 +133,8 @@ var Hud = class Hud {
             this._actor.add_child(label);
         }
         // No input region: clicks and scrolls reach the window under it.
-        Main.layoutManager.addChrome(this._actor, { affectsInputRegion: false, affectsStruts: false, trackFullscreen: true });
+        Main.layoutManager.addChrome(this._actor,
+            Compat.chromeParams({ affectsInputRegion: false, affectsStruts: false, trackFullscreen: true }));
         this._actor.connect('notify::width', () => this._place());
         this._place();
 

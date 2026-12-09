@@ -32,7 +32,7 @@
 
 /* exported WindowGlass, Surfaces, glassPath, shellGlassPath */
 
-const { Clutter, Cogl, GdkPixbuf, Gio, GLib, Meta, St } = imports.gi;
+const { Clutter, GdkPixbuf, Gio, GLib, Meta, St } = imports.gi;
 const Main = imports.ui.main;
 
 const Me = imports.misc.extensionUtils.getCurrentExtension();
@@ -357,11 +357,7 @@ var WindowGlass = class WindowGlass {
             return;
         try {
             const pixbuf = GdkPixbuf.Pixbuf.new_from_file(path);
-            const image = new Clutter.Image();
-            image.set_bytes(pixbuf.read_pixel_bytes(),
-                pixbuf.get_has_alpha() ? Cogl.PixelFormat.RGBA_8888 : Cogl.PixelFormat.RGB_888,
-                pixbuf.get_width(), pixbuf.get_height(), pixbuf.get_rowstride());
-            this._image = image;
+            this._image = Compat.imageFromPixbuf(pixbuf);
         } catch (e) {
             logError(e, 'Adaptive glass: could not read the backdrop');
             return;
