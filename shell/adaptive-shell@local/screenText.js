@@ -6,6 +6,7 @@ const Main = imports.ui.main;
 const Screenshot = imports.ui.screenshot;
 const Me = imports.misc.extensionUtils.getCurrentExtension();
 const Model = Me.imports.screenTextModel;
+const Compat = Me.imports.compat;
 
 const SETUP = 'Install text recognition: sudo apt install tesseract-ocr tesseract-ocr-eng python3-pil';
 const TIMEOUT_MS = 30000;
@@ -207,7 +208,7 @@ var ScreenText = class ScreenText {
         });
         Main.layoutManager.addTopChrome(s.actor);
         s.grab = Main.pushModal(s.actor, { actionMode: Shell.ActionMode.NONE });
-        if (s.grab.get_seat_state() !== Clutter.GrabState.ALL)
+        if (!Compat.grabHoldsSeat(s.grab))
             throw new Error('Could not activate text selection. Close the other dialog and try again.');
         s.actor.grab_key_focus();
     }

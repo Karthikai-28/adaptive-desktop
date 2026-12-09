@@ -17,7 +17,7 @@
    maximizeFlags, isMaximized, maximize, unmaximize, MAXIMIZED_BOTH,
    notificationSource, showNotification */
 
-const { Meta } = imports.gi;
+const { Clutter, Meta } = imports.gi;
 const Config = imports.misc.config;
 const Main = imports.ui.main;
 const MessageTray = imports.ui.messageTray;
@@ -137,6 +137,14 @@ var NOTIFICATION_UPDATED = shellMajor >= 46 ? 'notify' : 'updated';
 // a property of the view after (GNOME 48 removed the scroll bar getters).
 function scrollAdjustment(view) {
     return view.vadjustment || view.vscroll.adjustment;
+}
+
+// Did a modal grab (Main.pushModal) take the whole seat? GNOME 48 dropped
+// Clutter.Grab's seat state; a grab there always holds keyboard and pointer.
+function grabHoldsSeat(grab) {
+    if (typeof grab.get_seat_state !== 'function')
+        return true;
+    return grab.get_seat_state() === Clutter.GrabState.ALL;
 }
 
 // A message tray source of our own, added to the tray. `onDestroy` runs when
