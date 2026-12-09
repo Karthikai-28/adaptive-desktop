@@ -147,7 +147,14 @@ sys.exit(0 if module.controller_calls() else 1)
 PY
 }
 step "Files inspector: every method the controller calls is defined" quiet inspector_static
-step "Files icons match their generator (scripts/build-file-icons.py)" quiet python3 "$REPO/scripts/build-file-icons.py" --check
+# The file icons are drawn on 22.04 (the daily machine and CI); another
+# release's cairo outlines their label text differently, so only there can
+# the committed ones be compared with a fresh drawing.
+if [ "$(. /etc/os-release 2>/dev/null; echo "${VERSION_ID:-}")" = 22.04 ]; then
+    step "Files icons match their generator (scripts/build-file-icons.py)" quiet python3 "$REPO/scripts/build-file-icons.py" --check
+else
+    printf '== Files icons match their generator\n   skipped: drawn on 22.04, whose cairo outlines their labels\n\n'
+fi
 step "Quick Look: what each file is, Markdown, sizes, keys" quiet python3 "$REPO/scripts/verify-quicklook.py" --pure
 step "Shelf: what goes on, what survives, what is never deleted, Zip" quiet python3 "$REPO/scripts/verify-shelf.py" --pure
 
