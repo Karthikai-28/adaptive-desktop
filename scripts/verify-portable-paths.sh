@@ -13,7 +13,8 @@ bad() { echo "FAIL $*"; failed=1; }
 # Code, units and desktop entries; documentation and test fixtures may use
 # example paths. Allowed mentions: the resolver's own last resort, the session
 # wrapper's fallback for installs that predate the record, get.sh choosing
-# where a new clone goes (ADAPTIVE_DIR overrides it), and the release check's
+# where a new clone goes (ADAPTIVE_DIR overrides it), the one-file installer
+# choosing where it unpacks (--dir overrides it), and the release check's
 # paths inside its virtual machine.
 hits="$(cd "$REPO" && git ls-files -- '*.sh' '*.py' '*.js' '*.service' '*.timer' '*.desktop' '*.ini' \
         ':!:scripts/verify-shell-helpers.js' ':!:scripts/verify-portable-paths.sh' ':!:.local/*' |
@@ -21,7 +22,8 @@ hits="$(cd "$REPO" && git ls-files -- '*.sh' '*.py' '*.js' '*.service' '*.timer'
     grep -vE '^shell/adaptive-shell@local/adaptiveUtil.js:.*(older installs|home \+ "/adaptive-desktop")' |
     grep -vE '^scripts/install-adaptive-session.sh:.*ADAPTIVE_REPO:-\$HOME/adaptive-desktop' |
     grep -vE '^scripts/adaptive-paths.sh:.*nothing assumes' |
-    grep -vE '^get\.sh:' | grep -vE '^scripts/verify-ubuntu-release\.sh:' || true)"
+    grep -vE '^get\.sh:' | grep -vE '^scripts/build-installer\.sh:' |
+    grep -vE '^scripts/verify-ubuntu-release\.sh:' || true)"
 if [ -z "$hits" ]; then ok "no code names a home folder or ~/adaptive-desktop"; else bad "fixed paths:"; echo "$hits"; fi
 
 templates="$(cd "$REPO" && grep -lE '^(Exec|ExecStart|WorkingDirectory)=' services/*.service services/*.desktop services/*/*.desktop apps/*/*.desktop)"
