@@ -343,7 +343,13 @@ print(",".join(str(b) for b in png))')"
     # must end before the overlay scrollbar instead of under it. The last three
     # values are printed, not checked: the title width, the width it asks for,
     # and the count.
-    if command -v notify-send >/dev/null; then
+    # GNOME 48 replaced the flat notification section the shade swaps for its
+    # per-app groups with a message view that groups by application itself;
+    # there the shade keeps GNOME's (shade.js logs "staying stock").
+    stock_groups="$(probe 'return !Main.panel.statusArea.dateMenu._messageList._notificationSection;')"
+    if [ "$stock_groups" = true ]; then
+        echo "SKIP notification center layout: GNOME $(gnome-shell --version | grep -oE '[0-9]+' | head -1) groups notifications by app itself; the shade keeps its list"
+    elif command -v notify-send >/dev/null; then
         SHADE='const find = (a, cls) => { if (a.has_style_class_name && a.has_style_class_name(cls)) return a;
                 for (const c of a.get_children()) { const r = find(c, cls); if (r) return r; } return null; };
             const shade = async () => { const dm = Main.panel.statusArea.dateMenu; dm.menu.open(); await sleep(1500);
