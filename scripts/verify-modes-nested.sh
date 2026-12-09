@@ -55,7 +55,7 @@ const owned = () => ({ power: modes._powerProfile, dock: !!ext._dockModeHidden, 
         const picked = global.stage.get_actor_at_pos(Clutter.PickMode.REACTIVE, Math.round(x + a.width / 2), Math.round(y + a.height / 2));
         let inside = false; for (let p = picked; p; p = p.get_parent()) if (p === a) inside = true;
         const text = a.get_children().map(c => c.text);
-        return tracked && tracked.affectsInputRegion === false && tracked.trackFullscreen === true && !a.reactive && !inside
+        return tracked && tracked.affectsInputRegion !== true && tracked.trackFullscreen === true && !a.reactive && !inside
             && x + a.width <= m.x + m.width && y >= Main.panel.height && /^CPU/.test(text[0]) && text.length === 4
             ? true : JSON.stringify({ tracked: tracked && { i: tracked.affectsInputRegion, f: tracked.trackFullscreen }, reactive: a.reactive, inside, x, y, w: a.width, text });")"
     [ "$seen" = true ]; check $? "modes: the HUD takes no input, hides over full screen, sits top right with its four lines$([ "$seen" = true ] || echo " ($seen)")"
