@@ -221,8 +221,9 @@ PACKAGES=(
     "libgdk-pixbuf2.0-bin|libgdk-pixbuf-2.0-bin|libgdk-pixbuf-2.0-0" ffmpegthumbnailer "?evince"
     # GNOME handles fingerprint login only when fprintd finds a supported reader.
     fprintd libpam-fprintd
-    # phone apps run in a private display of their own
-    xvfb "?xfwm4" dbus
+    # phone apps run in a private display of their own; cvt works out the
+    # phone-sized monitor's timings (Xorg brought it before 26.04)
+    xvfb "?xfwm4" dbus xcvt
     # Wayland sessions (Ubuntu 26.04+): the clipboard from the command line
     "?wl-clipboard"
     # Python, and the GObject libraries the apps import
