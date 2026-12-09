@@ -10,12 +10,13 @@
 # (ADAPTIVE_GLASS_SHOT=FILE keeps it).
 glass_probe() { probe "return (async () => { $1 })();"; }
 
-glass_wall() {  # glass_wall <file> <left colour> <right colour>
+glass_wall() {  # glass_wall <file> <left colour> <right colour> [where they meet, of 640]
     /usr/bin/python3 - "$@" <<'PY'
 import sys
 from PIL import Image
+split = int(sys.argv[4]) if len(sys.argv) > 4 else 320
 image = Image.new("RGB", (640, 400), sys.argv[2])
-image.paste(Image.new("RGB", (320, 400), sys.argv[3]), (320, 0))
+image.paste(Image.new("RGB", (640 - split, 400), sys.argv[3]), (split, 0))
 image.save(sys.argv[1])
 PY
 }
@@ -75,7 +76,13 @@ PY
         const g = moved.get_frame_rect(); $GLASS_ALIGNED return ok && (g.x !== f.x || g.y !== f.y);")" = true ]
     check $? "glass: the picture stays put on the screen when the window moves"
 
-    glass_wall "$SANDBOX/wall-b.png" green yellow
+    # The second wallpaper's colours meet under the dock's middle, wherever the dock sits (how
+    # wide it is depends on the apps installed), so the dock's row below crosses where they meet.
+    split="$(glass_probe "const r = adaptive.extension._shell._docks[0].rail, m = Main.layoutManager.primaryMonitor;
+        const [x] = r.get_transformed_position(); return Math.round((x + r.width / 2 - m.x) * 640 / m.width);")"
+    case "$split" in ''|*[!0-9]*) split=320 ;; esac
+    { [ "$split" -lt 80 ] || [ "$split" -gt 560 ]; } && split=320
+    glass_wall "$SANDBOX/wall-b.png" green yellow "$split"
     glass_set_wall "$SANDBOX/wall-b.png"
     glass_changed() { [ "$(md5sum < "$GLASS_FILE")" != "$first_sum" ]; }
     wait_for 15 glass_changed; check $? "glass: a new wallpaper makes a new backdrop"
@@ -148,7 +155,7 @@ PY
         await new Promise(resolve => { const stream = imports.gi.Gio.File.new_for_path('$SANDBOX/glass-shot.png').replace(null, false, 0, null);
             new imports.gi.Shell.Screenshot().screenshot(false, stream, (shot, res) => { shot.screenshot_finish(res); stream.close(null); resolve(); }); });
         kids.forEach(k => { k.opacity = 255; });
-        return JSON.stringify({ pts, m: [m.x, m.y, m.width, m.height], shown: rail.translation_y === 0 && rail.visible && rail.opacity === 255 });" )"
+        return JSON.stringify({ pts, m: [m.x, m.y, m.width, m.height], rail: [Math.round(x), Math.round(rail.width)], shown: rail.translation_y === 0 && rail.visible && rail.opacity === 255 });" )"
     seen="$(/usr/bin/python3 - "$points" "$SANDBOX/glass-shot.png" "$SHELL_GLASS" 2>&1 <<'PY'
 import json, sys
 from PIL import Image
@@ -173,7 +180,8 @@ score = {s: sum(off(want(x + s, y), shot.getpixel((x, y))) for x, y in edge) / m
 best = min(score, key=score.get)
 sharp = min(score[-4], score[4]) >= score[best] + 2
 print("ok" if worst <= 6 and len(edge) >= 4 and abs(best) <= 1 and sharp else
-      f"worst {worst}, {len(edge)} edge points, best shift {best}, scores {score[best]:.1f} / {score[-4]:.1f} {score[4]:.1f}")
+      f"worst {worst}, {len(edge)} edge points, best shift {best}, scores {score[best]:.1f} / {score[-4]:.1f} {score[4]:.1f}, "
+      f"dock at x {info['rail'][0]} width {info['rail'][1]}")
 PY
 )"
     [ "$seen" = ok ]; check $? "glass: on the screen the dock shows the picture lined up with the wallpaper ($seen)"
