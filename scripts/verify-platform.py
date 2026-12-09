@@ -104,6 +104,7 @@ REMOVED = [
     (r"Meta\.Rectangle\b", "Meta.Rectangle is Mtk.Rectangle from GNOME 45"),
     (r"Calendar\.(TimeLabel|NotificationMessage)\b", "GNOME 46 dropped Calendar.TimeLabel and moved NotificationMessage (Compat.notificationMessage)"),
     (r"['\"]icon-updated['\"]", "a tray source's icon-updated signal is notify::icon in GNOME 46 (Compat.SOURCE_ICON_CHANGED)"),
+    (r"notification\.connect(Object)?\(\s*['\"]updated['\"]", "GNOME 46 dropped a notification's 'updated' signal (Compat.NOTIFICATION_UPDATED)"),
     (r"_bluetooth\._client\b|bt\._proxy\b", "the Bluetooth indicator wraps its client from GNOME 43 (Compat.bluetoothClient / bluetoothRfkill)"),
     (r"\bMain\.[A-Za-z_$][\w$]*\s*=(?!=)",
      "Main is a read-only ES module from GNOME 45: keep shared state on global, not Main"),

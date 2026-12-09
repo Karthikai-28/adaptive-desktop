@@ -523,7 +523,7 @@ var GroupedNotificationSection = GObject.registerClass({
 
         const urgent = notification.urgency === MessageTray.Urgency.CRITICAL;
 
-        notification.connectObject('updated', () => {
+        notification.connectObject(Compat.NOTIFICATION_UPDATED, () => {
             Compat.notificationMessageTime(message, notification);
             group.updateUrgency(message,
                 notification.urgency === MessageTray.Urgency.CRITICAL);
