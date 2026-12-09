@@ -82,7 +82,9 @@ PY
         const [x] = r.get_transformed_position(); return Math.round((x + r.width / 2 - m.x) * 640 / m.width);")"
     case "$split" in ''|*[!0-9]*) split=320 ;; esac
     { [ "$split" -lt 80 ] || [ "$split" -gt 560 ]; } && split=320
-    glass_wall "$SANDBOX/wall-b.png" green yellow "$split"
+    # Black and blue: the tint stays light over them, so where they meet is a strong edge on the
+    # dock (green and yellow came out so faint that a few pixels out of line could not be told).
+    glass_wall "$SANDBOX/wall-b.png" black blue "$split"
     glass_set_wall "$SANDBOX/wall-b.png"
     glass_changed() { [ "$(md5sum < "$GLASS_FILE")" != "$first_sum" ]; }
     wait_for 15 glass_changed; check $? "glass: a new wallpaper makes a new backdrop"
