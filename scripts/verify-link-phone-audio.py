@@ -74,7 +74,12 @@ async def check():
             print('PASS released: the phone is told when the meeting app lets go; its microphone reached the computer')
 
             await ws.close()
-            await asyncio.sleep(0.3)
+            # the bridge lets go once it has seen the close (its watcher may be mid-poll
+            # in a worker thread): soon, not within any one scheduler's fixed turn count
+            for _ in range(50):
+                if audio.stopped:
+                    break
+                await asyncio.sleep(0.1)
             assert audio.stopped, 'devices left behind'
             third = await client.ws_connect('/v1/phone/audio')
             assert (await asyncio.wait_for(third.receive_json(), 5)) == {'use': False}

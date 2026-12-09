@@ -1741,8 +1741,12 @@ class Link:
             open_connection = False
             for task in (writer, watcher):
                 task.cancel()
-            await asyncio.gather(writer, watcher, return_exceptions=True)
-            await asyncio.to_thread(audio.stop)
+            # aiohttp (3.9+) cancels this handler when the phone goes: the
+            # devices are removed whatever interrupts the wait for the tasks
+            try:
+                await asyncio.gather(writer, watcher, return_exceptions=True)
+            finally:
+                await asyncio.shield(asyncio.to_thread(audio.stop))
         return ws
 
     # -------------------------------------------------------------- pairing

@@ -862,10 +862,14 @@ class MobileDesktop:
                 if frame:
                     await ws.send_bytes(frame)
         finally:
-            if reader:
-                reader.cancel()
-                await asyncio.gather(reader, return_exceptions=True)
-            await asyncio.to_thread(capture.stop)
+            # aiohttp (3.9+) cancels this handler when the phone goes: the
+            # capture stops whatever interrupts the wait for the reader
+            try:
+                if reader:
+                    reader.cancel()
+                    await asyncio.gather(reader, return_exceptions=True)
+            finally:
+                await asyncio.shield(asyncio.to_thread(capture.stop))
             s.sockets.discard(ws)
             await ws.close()
         return ws
