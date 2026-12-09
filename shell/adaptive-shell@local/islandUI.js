@@ -1507,7 +1507,7 @@ var IslandUI = class IslandUI {
 
         // 2. Mount Anchor onto dateMenu
         const dateMenu = (Main && (Main && Main.panel)) ? (Main && Main.panel).statusArea.dateMenu : null;
-        if (dateMenu && (dateMenu.actor || dateMenu._clockDisplay)) {
+        if (dateMenu) { // a PanelMenu.Button is its own actor; .actor only logs a deprecation
             // Locate clock label
             if (dateMenu._clockDisplay) {
                 this._anchor.syncClock(dateMenu._clockDisplay.text || "");
