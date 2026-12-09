@@ -153,7 +153,53 @@ function mediaCard(track) {
     };
 }
 
-var GlanceModel = { headerDate, nextCard, weatherCard, limitRows, systemRows, officeCard, mediaCard };
+// Glance lives in the island: a hover over the island opens it when the
+// island has nothing of its own to show. A surfaced event (a limit warning, a
+// finished task) or a live activity (a timer, music, a cast...) keeps its own
+// card, which carries the same tabs, so Glance is one click from it.
+function hoverOpensGlance(state) {
+    if (!state)
+        return true;
+    if (state.surfacedEvent)
+        return false;
+    return !(state.multiActivity && state.multiActivity.primary);
+}
+
+// The island's tabs, in order. `active` is the page on screen ('glance',
+// 'timer', 'media'; null on another of the island's cards); the Shelf tab
+// opens the Shelf window and says how much is on it.
+var TABS = ['glance', 'shelf', 'timer', 'media'];
+const TAB_LABELS = { glance: 'Glance', shelf: 'Shelf', timer: 'Timer', media: 'Media' };
+
+function tabs(active, shelfCount) {
+    return TABS.map(id => ({
+        id,
+        label: id === 'shelf' && typeof shelfCount === 'number' && shelfCount > 0
+            ? `Shelf · ${shelfCount}` : TAB_LABELS[id],
+        active: id === active,
+    }));
+}
+
+// The mode chip in Glance's header: 'Deep Work · 42 min left', 'Deep Work'
+// when it has no end, null with no mode on.
+function modeChip(mode, nowMs) {
+    if (!mode || !mode.name)
+        return null;
+    if (!mode.endsAt)
+        return mode.name;
+    const left = Math.max(0, Math.ceil((mode.endsAt - nowMs) / 60000));
+    return `${mode.name} · ${_until(left)} left`;
+}
+
+function _until(minutes) {
+    if (minutes < 60)
+        return `${minutes} min`;
+    const h = Math.floor(minutes / 60), m = minutes % 60;
+    return m ? `${h} h ${m} min` : `${h} h`;
+}
+
+var GlanceModel = { headerDate, nextCard, weatherCard, limitRows, systemRows, officeCard, mediaCard,
+    hoverOpensGlance, tabs, modeChip, TABS };
 
 if (typeof module !== 'undefined' && module.exports)
     module.exports = GlanceModel;

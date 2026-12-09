@@ -102,6 +102,31 @@ check(card.title === 'Song' && card.sub === 'Band' && card.playing && card.sourc
 check(M.mediaCard({ title: 'Song', album: 'Record' }).sub === 'Record', 'no artist falls back to the album');
 check(M.mediaCard({ title: '' }).empty && M.mediaCard(null).title === 'Nothing playing', 'nothing playing says so');
 
+// In the island: what a hover opens
+check(M.hoverOpensGlance({ surfacedEvent: null, multiActivity: { primary: null } }), 'a hover over the idle island opens Glance');
+check(M.hoverOpensGlance(null) && M.hoverOpensGlance({}), 'no state yet still opens Glance');
+check(!M.hoverOpensGlance({ surfacedEvent: { type: 'QUOTA_WARNING' }, multiActivity: { primary: null } }),
+    'a surfaced event keeps its own card');
+check(!M.hoverOpensGlance({ surfacedEvent: null, multiActivity: { primary: { type: 'timer' } } }), 'a running timer keeps its own card');
+check(!M.hoverOpensGlance({ surfacedEvent: null, multiActivity: { primary: { type: 'media' } } }), 'music playing keeps its own card');
+
+// The tab strip
+let strip = M.tabs('glance', 4);
+check(strip.map(t => t.id).join() === 'glance,shelf,timer,media', 'the tabs are Glance, Shelf, Timer, Media in that order', strip);
+check(strip.map(t => t.label).join() === 'Glance,Shelf · 4,Timer,Media', 'the Shelf tab says how much is on it', strip);
+check(strip.filter(t => t.active).map(t => t.id).join() === 'glance', 'only the page on screen is the active tab', strip);
+strip = M.tabs(null, 0);
+check(strip.every(t => !t.active) && strip[1].label === 'Shelf', 'on another card no tab is active; an empty Shelf has no count', strip);
+check(M.tabs('timer', null)[1].label === 'Shelf' && M.tabs('timer', null)[2].active, 'an unknown Shelf count is not shown');
+
+// The mode chip
+const at = Date.UTC(2026, 11, 9, 10, 0, 0);
+check(M.modeChip(null, at) === null && M.modeChip({ name: '' }, at) === null, 'no mode, no chip');
+check(M.modeChip({ name: 'Deep Work', endsAt: 0 }, at) === 'Deep Work', 'a mode with no end is just its name');
+check(M.modeChip({ name: 'Deep Work', endsAt: at + 41.2 * 60000 }, at) === 'Deep Work · 42 min left', 'minutes left round up');
+check(M.modeChip({ name: 'Meeting', endsAt: at + 90 * 60000 }, at) === 'Meeting · 1 h 30 min left', 'an hour and more in hours');
+check(M.modeChip({ name: 'Play', endsAt: at - 5000 }, at) === 'Play · 0 min left', 'a mode past its end never goes negative');
+
 if (failed) {
     console.error(`${failed} glance model check(s) failed`);
     process.exit(1);
