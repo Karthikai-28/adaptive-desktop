@@ -45,6 +45,11 @@ before on GNOME 42:
 | 46 | `add_actor` removed; `St.ScrollView` takes `set_child` | `setScrollChild()`; plain parents use `add_child` (valid on 42 too) |
 | 46 | `Shell.BlurEffect` `sigma` became `radius` (twice the value) | `blurProps()` |
 | 46 | `MessageTray.Source` / `Notification` take one object; `addNotification` | `notificationSource()`, `showNotification()` |
+| 43 | The Bluetooth indicator wraps its client and rfkill (`BtClient`) | `bluetoothClient()`, `bluetoothRfkill()` |
+| 46 | A tray source's `icon-updated` is the `icon` property's `notify` | `SOURCE_ICON_CHANGED` |
+| 46 | `Calendar.TimeLabel` removed; `NotificationMessage` moved to `messageList` | `notificationMessage()`, `notificationMessageTime()` |
+| 46 | A notification's `updated` signal removed (its fields are properties) | `NOTIFICATION_UPDATED` |
+| 48 | `St.ScrollView` lost `vscroll` / `hscroll`; the adjustment is a property | `scrollAdjustment()` |
 | 49 | `Meta.Window.get_maximized()` and the flags of `maximize()` / `unmaximize()` removed | `maximizeFlags()`, `isMaximized()`, `maximize()`, `unmaximize()` |
 
 `scripts/verify-platform.py` fails if any other module calls one of those
@@ -60,6 +65,19 @@ Two rules that are not about one API, both found by a real 26.04 install:
   `bootstrap.sh`**, or be part of GNOME Shell itself. One missing typelib
   stops the whole extension from loading (26.04's desktop no longer pulls in
   GUdev). The platform check compares the imports with the package list.
+
+GNOME 48 replaced the flat notification section the shade swaps for its
+per-app groups with a message view that groups by application itself. There
+the shade keeps GNOME's list (it logs "staying stock"): the groups are
+GNOME's, and the Focus timer's digest has no notification count.
+
+What changed under the Python services rather than in GNOME, also found by
+the VM installs: from Python 3.12 `asyncio.wait_for` no longer yields, so a
+loop over audio that is already waiting starves every other task unless it
+yields itself (Mario's listening loop does, once a frame); and aiohttp 3.9+
+(24.04 on) cancels a WebSocket handler when the client goes, so cleanup that
+waits for something first must still release what it holds (`asyncio.shield`
+around the release, as Adaptive Link's phone audio and session capture do).
 
 On Python 3.13+ (Ubuntu 25.04 on) Air and Kinect Motion are reported
 "skipped": MediaPipe's `solutions` API, which they use, was last built for
