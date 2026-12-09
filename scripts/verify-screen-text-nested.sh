@@ -25,7 +25,9 @@ if value != 'empty':
 PY
 chmod +x "$ocr_bin/tesseract"
 # PATH is changed inside the nested shell only.
-text_probe "global._textNotices = []; global._textNotify = Main.notify; Main.notify = (...args) => { global._textNotices.push(args); global._textNotify(...args); }; global._ocrOldPath = imports.gi.GLib.getenv('PATH'); imports.gi.GLib.setenv('PATH', '$ocr_bin:' + global._ocrOldPath, true); global._textTest = new adaptive.screenText.ScreenText(); return true;" >/dev/null
+# Notices are read from the message tray: Main is a read-only module on GNOME 45+,
+# so Main.notify cannot be wrapped there. A notice is [title, body] (body: 46+, bannerBodyText: 42).
+text_probe "global._textNotices = []; global._textWatch = []; const watch = s => global._textWatch.push([s, s.connect('notification-added', (_s, n) => global._textNotices.push([n.title || '', n.body || n.bannerBodyText || '']))]); Main.messageTray.getSources().forEach(watch); global._textWatch.push([Main.messageTray, Main.messageTray.connect('source-added', (_t, s) => watch(s))]); global._ocrOldPath = imports.gi.GLib.getenv('PATH'); imports.gi.GLib.setenv('PATH', '$ocr_bin:' + global._ocrOldPath, true); global._textTest = new adaptive.screenText.ScreenText(); return true;" >/dev/null
 text_start='global._textTest.start();'
 text_ready="$SLEEP for (let i = 0; i < 100; i++) { const s = global._textTest._session; if (s && s.words.length && !s.timer) return true; await sleep(50); } return false;"
 [ "$(text_probe "$text_start return global._textTest.start() === false;")" = true ]; check $? "screen text: repeated activation refused"
@@ -73,4 +75,4 @@ text_probe "imports.gi.GLib.setenv('PATH', global._ocrOldPath, true); return tru
 if [ "${ADAPTIVE_TEST_REAL_OCR:-0}" = 1 ]; then
     . "$REPO/scripts/verify-screen-text-real.sh"
 fi
-text_probe "imports.gi.GLib.setenv('PATH', global._ocrOldPath, true); Main.notify = global._textNotify; delete global._textNotify; delete global._textNotices; delete global._textTest; delete global._ocrOldPath; return true;" >/dev/null
+text_probe "imports.gi.GLib.setenv('PATH', global._ocrOldPath, true); for (const [o, id] of global._textWatch) { try { o.disconnect(id); } catch (e) {} } delete global._textWatch; delete global._textNotices; delete global._textTest; delete global._ocrOldPath; return true;" >/dev/null
