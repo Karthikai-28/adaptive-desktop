@@ -429,6 +429,11 @@ if [ "${GNOME_MAJOR:-0}" -ge 45 ]; then
     # virtual monitor, which is what GNOME's own tests use.
     SHELL_ARGS="--headless --virtual-monitor 1600x1000"
     gnome-shell --help 2>&1 | grep -q -- '--wayland' && SHELL_ARGS="--wayland $SHELL_ARGS"
+    # No Xwayland: every client here is a Wayland one, and with it the panel's
+    # volume indicator (libpulse reads its settings from $DISPLAY) could block
+    # the main loop on an Xwayland that waits for that same loop: on a cold
+    # disk the first run after an install hung there until the timeout.
+    gnome-shell --help 2>&1 | grep -q -- '--no-x11' && SHELL_ARGS="$SHELL_ARGS --no-x11"
     RUNNER=()
 elif [ "${GNOME_MAJOR:-0}" = 42 ]; then
     command -v xvfb-run >/dev/null || { echo "SKIP nested shell: xvfb-run is not installed"; exit 0; }
@@ -447,7 +452,24 @@ cleanup() {
     # without releasing them; the next run's shell then failed "to initialize
     # X11 display" and crashed. Remove only displays this run made (newer than
     # its start, ours) whose process is gone - never the desktop's own.
-    local lock pid
+    local lock pid signal left
+    # The sandbox's shell outlives its session: once the display and the bus
+    # are gone, GNOME 42's catches SIGTERM and spins instead of exiting, and a
+    # run cut off by its timeout left 46's stuck. Stop every process carrying
+    # this run's sandbox in its environment (nothing else), by force if need be.
+    ours() {
+        for pid in $(pgrep -u "$(id -u)"); do
+            [ "$pid" != "$$" ] || continue
+            tr '\0' '\n' 2>/dev/null <"/proc/$pid/environ" |
+                grep -qxF "ADAPTIVE_NESTED_SANDBOX=$SANDBOX" && echo "$pid"
+        done
+    }
+    for signal in TERM KILL; do
+        left="$(ours)"
+        [ -n "$left" ] || break
+        kill "-$signal" $left 2>/dev/null
+        for _ in 1 2 3 4 5 6; do [ -n "$(ours)" ] || break; sleep 0.5; done
+    done
     for lock in /tmp/.X*-lock; do
         [ -O "$lock" ] && [ "$lock" -nt "$SANDBOX/.started" ] || continue
         pid="$(tr -d ' ' <"$lock" 2>/dev/null)"
