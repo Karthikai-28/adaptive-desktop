@@ -113,9 +113,12 @@ var Glance = class Glance {
             this.close();
             return;
         }
+        // Only a press outside the panel is the backdrop's. One inside goes on: GNOME 48+
+        // St.Buttons click through a gesture, which a press stopped on its way loses.
         this._backdrop.connect('button-press-event', (_actor, event) => {
-            if (!this._pressInside(event))
-                this.close();
+            if (this._pressInside(event))
+                return Clutter.EVENT_PROPAGATE;
+            this.close();
             return Clutter.EVENT_STOP;
         });
         this._backdrop.connect('key-press-event', (_actor, event) => {
