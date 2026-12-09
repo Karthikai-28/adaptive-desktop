@@ -175,7 +175,7 @@ var ScreenText = class ScreenText {
         s.status.clutter_text.ellipsize = imports.gi.Pango.EllipsizeMode.END;
         s.actor.connect('key-press-event', (_actor, event) => this._key(s, event));
         s.actor.connect('button-press-event', (_actor, event) => {
-            if (!s.ready || bar.contains(event.get_source()) || event.get_button() !== 1)
+            if (!s.ready || bar.contains(Compat.eventActor(event)) || event.get_button() !== 1)
                 return Clutter.EVENT_PROPAGATE;
             const [x, y] = event.get_coords();
             const index = Model.hitWord(s.words, x, y);

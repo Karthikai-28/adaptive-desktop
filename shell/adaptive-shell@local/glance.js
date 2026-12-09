@@ -23,6 +23,7 @@ const Me = ExtensionUtils.getCurrentExtension();
 const Model = Me.imports.glanceModel.GlanceModel;
 const Quota = Me.imports.islandQuota;
 const AdaptivePaths = Me.imports.adaptivePaths;
+const Compat = Me.imports.compat;
 const Glass = Me.imports.windowGlass;
 
 // The panel's widest; on a narrower monitor it takes the monitor less a margin.
@@ -107,7 +108,7 @@ var Glance = class Glance {
         Main.layoutManager.addTopChrome(this._backdrop);
         this._place(monitor);
         this._grab = Main.pushModal(this._backdrop, { actionMode: Shell.ActionMode.POPUP });
-        if (this._grab && this._grab.get_seat_state && this._grab.get_seat_state() !== Clutter.GrabState.ALL) {
+        if (this._grab && !Compat.grabHoldsSeat(this._grab)) {
             // Another modal (a menu, the overview) holds the pointer: do not open over it.
             this.close();
             return;
@@ -140,8 +141,7 @@ var Glance = class Glance {
         const [pw, ph] = this._panel.get_transformed_size();
         if (x >= px && x < px + pw && y >= py && y < py + ph)
             return true;
-        const actor = global.stage.get_event_actor
-            ? global.stage.get_event_actor(event) : event.get_source();
+        const actor = Compat.eventActor(event);
         return !!actor && this._panel.contains(actor);
     }
 

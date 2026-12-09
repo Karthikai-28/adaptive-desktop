@@ -147,6 +147,13 @@ function grabHoldsSeat(grab) {
     return grab.get_seat_state() === Clutter.GrabState.ALL;
 }
 
+// The actor an event happened on: the stage answers from GNOME 44, and on 50
+// the event's own source no longer names it.
+function eventActor(event) {
+    return global.stage.get_event_actor
+        ? global.stage.get_event_actor(event) : event.get_source();
+}
+
 // Chrome (Main.layoutManager.addChrome) parameters: GNOME 49 has no X11
 // session and no input region to keep, and 50 refuses affectsInputRegion.
 function chromeParams(params) {

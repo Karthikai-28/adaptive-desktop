@@ -18,6 +18,7 @@ const Me = ExtensionUtils.getCurrentExtension();
 const Motion = Me.imports.designTokens;
 const DockExtras = Me.imports.dockExtras;
 const Glass = Me.imports.windowGlass;
+const Compat = Me.imports.compat;
 
 var ShellDock = class ShellDock {
     // Where a window minimises to: its app's icon on the dock of the screen it
@@ -131,7 +132,7 @@ var ShellDock = class ShellDock {
         rail.connect('button-press-event', (_actor, event) => {
             if (event.get_button() !== 3)
                 return Clutter.EVENT_PROPAGATE;
-            const source = event.get_source();
+            const source = Compat.eventActor(event);
             if (source === rail || source === appsBox || (source && source.style_class === 'adaptive-rail-rule')) {
                 this._openDockSettingsMenu(rail);
                 return Clutter.EVENT_STOP;
