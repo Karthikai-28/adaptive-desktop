@@ -133,6 +133,8 @@ const tab = (root, name) => tabsIn(root).find(b => tabText(b).startsWith(name));
 const hovered = () => panel() && panel().has_style_class_name("hover");
 const hoverOpen = async () => { await away(); island.contract(); const [x, y] = centre(anchor()); move(x, y); await until(() => hovered()); return ready(); };'
     island() { probe "$G $I return (async () => { $1 })();"; }
+    # From nothing open, whatever the checks above left.
+    glance "adaptive.extension._shell._glance.close(); const m = Main.panel.statusArea['adaptive-system']; if (m) m.menu.close(); return true;" >/dev/null
 
     seen="$(island "const ok = await hoverOpen(); if (!ok) return 'not opened: ' + JSON.stringify({ open: ext._glance.isOpen(), state: island.backend.getState().multiActivity });
         const p = panel(); const [, py] = p.get_transformed_position(); const [, ay] = anchor().get_transformed_position();
