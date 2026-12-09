@@ -102,12 +102,16 @@ const click = (x, y) => { const d = seat.create_virtual_device(Clutter.InputDevi
     call Run glance >/dev/null
     seen="$(glance "await ready(); const p = panel(); const inside = find(p, x => x.get_text && x.get_text() === 'AI limits'); const [x, y] = inside.get_transformed_position(); click(x + 4, y + 4); await sleep(600); return !!panel() ? true : 'closed';")"
     [ "$seen" = true ]; check $? "glance: a click inside a card with no action leaves it open$([ "$seen" = true ] || echo " ($seen)")"
+    # Each check below starts from a known state, so one failure does not
+    # turn the next toggle into the opposite of what it checks.
+    glance "if (!panel()) adaptive.extension._shell._glance.open(); return await ready();" >/dev/null
     call Run glance >/dev/null
     seen="$(glance "const ok = await until(() => !panel()); return ok && Main.modalCount === 0 ? true : 'still open';")"
     [ "$seen" = true ]; check $? "glance: Run glance again closes it$([ "$seen" = true ] || echo " ($seen)")"
 
+    glance "adaptive.extension._shell._glance.close(); return true;" >/dev/null
     call Run glance >/dev/null
-    seen="$(glance "await ready(); const card = find(panel(), x => x.has_style_class_name && x.has_style_class_name('clickable') && texts(x).includes('This computer'));
+    seen="$(glance "if (!await ready()) return 'did not open'; const card = find(panel(), x => x.has_style_class_name && x.has_style_class_name('clickable') && texts(x).includes('This computer')); if (!card) return 'no This computer card';
         const [x, y] = card.get_transformed_position(); click(x + card.width / 2, y + card.height - 10);
         const ok = await until(() => !panel() && Main.panel.statusArea['adaptive-system'] && Main.panel.statusArea['adaptive-system'].menu.isOpen);
         const menu = Main.panel.statusArea['adaptive-system']; if (menu) menu.menu.close();
